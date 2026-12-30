@@ -1,0 +1,174 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: 244 236 224;
+  --bg-soft: 239 229 214;
+  --surface: 251 246 238;
+  --surface-2: 246 238 226;
+  --ink: 67 55 44;
+  --ink-soft: 133 117 100;
+  --primary: 176 118 79;
+  --primary-ink: 255 248 239;
+  --accent: 201 143 107;
+  --line: 226 213 194;
+  --nav: 251 246 238;
+  --hover: 239 227 210;
+  --danger: 181 82 63;
+  --shadow: 90 60 30;
+  --font-sans: var(--font-nunito), system-ui, sans-serif;
+  --font-serif: var(--font-fraunces), Georgia, serif;
+  --font-hand: var(--font-caveat), "Segoe Script", cursive;
+}
+
+* {
+  border-color: rgb(var(--line));
+}
+
+html,
+body {
+  background: rgb(var(--bg));
+  color: rgb(var(--ink));
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  transition: background-color 0.35s ease, color 0.35s ease;
+  min-height: 100dvh;
+}
+
+::selection {
+  background: rgb(var(--accent) / 0.3);
+}
+
+:focus-visible {
+  outline: 2px solid rgb(var(--primary));
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* soft scrollbars */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--line));
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.nv-paper {
+  background-image: radial-gradient(rgb(var(--ink) / 0.045) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.nv-grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: radial-gradient(rgb(0 0 0 / 0.6) 0.6px, transparent 0.6px);
+  background-size: 4px 4px;
+}
+
+@keyframes nv-fade-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes nv-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes nv-scale-in {
+  from { opacity: 0; transform: scale(0.96) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes nv-sheet-up {
+  from { opacity: 0; transform: translateY(40px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes nv-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes nv-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes nv-pulse-soft {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 0.9; transform: scale(1.06); }
+}
+@keyframes nv-twinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.8) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.1) rotate(20deg); }
+}
+@keyframes nv-orbit {
+  to { transform: rotate(360deg); }
+}
+@keyframes nv-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.nv-anim-up { animation: nv-fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.nv-anim-fade { animation: nv-fade 0.3s ease both; }
+.nv-anim-scale { animation: nv-scale-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.nv-anim-sheet { animation: nv-sheet-up 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.nv-spin { animation: nv-spin 0.9s linear infinite; }
+.nv-float { animation: nv-float 5s ease-in-out infinite; }
+.nv-pulse-soft { animation: nv-pulse-soft 4s ease-in-out infinite; }
+.nv-twinkle { animation: nv-twinkle 2.8s ease-in-out infinite; }
+.nv-orbit { animation: nv-orbit 14s linear infinite; }
+
+.nv-skeleton {
+  background: linear-gradient(90deg, rgb(var(--surface-2)) 25%, rgb(var(--hover)) 50%, rgb(var(--surface-2)) 75%);
+  background-size: 200% 100%;
+  animation: nv-shimmer 1.4s infinite linear;
+}
+
+.nv-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: rgb(var(--line));
+  outline: none;
+}
+.nv-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgb(var(--primary));
+  border: 3px solid rgb(var(--surface));
+  box-shadow: 0 2px 6px rgb(var(--shadow) / 0.3);
+  cursor: pointer;
+}
+.nv-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgb(var(--primary));
+  border: 3px solid rgb(var(--surface));
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
