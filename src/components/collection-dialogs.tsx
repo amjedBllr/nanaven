@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, UserPlus, X } from "lucide-react";
 import type { CollectionAppearance, CollectionMember, CollectionPermissions } from "@/lib/types";
-import { useApp } from "@/lib/store";
+import { selectCurrentUser, selectUsers, useAppActions, useAppSelector } from "@/lib/store";
 import { cn, compressImage, isValidImage } from "@/lib/utils";
 import { Avatar } from "./avatar";
 import { Button, ColorField, Dialog, Field, Input, Segmented, Select, Slider, Textarea } from "./ui";
@@ -19,7 +19,9 @@ export function CreateCollectionDialog({
   onClose: () => void;
   onCreated: (id: string) => void;
 }) {
-  const { createCollection, users, currentUser, toast } = useApp();
+  const users = useAppSelector(selectUsers);
+  const currentUser = useAppSelector(selectCurrentUser);
+  const { createCollection, toast } = useAppActions();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [cover, setCover] = useState<string | null>(null);

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import type { CanvasProject } from "@/lib/types";
-import { useApp } from "@/lib/store";
+import { useAppActions } from "@/lib/store";
 import { compressImage, isValidImage } from "@/lib/utils";
 import { Button, ColorField, Dialog, Field, Input, Segmented } from "./ui";
 
@@ -16,7 +16,7 @@ const formats: Record<Exclude<Format, "custom">, { w: number; h: number; label: 
 };
 
 export function CreateCanvasDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (id: string) => void }) {
-  const { createCanvas, toast } = useApp();
+  const { createCanvas, toast } = useAppActions();
   const [name, setName] = useState("");
   const [format, setFormat] = useState<Format>("square");
   const [customW, setCustomW] = useState(1080);
@@ -159,7 +159,7 @@ export function RenameCanvasModal({
   open: boolean;
   onClose: () => void;
 }) {
-  const { updateCanvas, toast } = useApp();
+  const { updateCanvas, toast } = useAppActions();
   const [value, setValue] = useState("");
   const [err, setErr] = useState("");
   useEffect(() => {
@@ -208,7 +208,7 @@ export function CanvasBackgroundDialog({
   open: boolean;
   onClose: () => void;
 }) {
-  const { updateCanvas, toast } = useApp();
+  const { updateCanvas, toast } = useAppActions();
   const [color, setColor] = useState("#f6efe4");
   const [image, setImage] = useState<string | null>(null);
   const [err, setErr] = useState("");

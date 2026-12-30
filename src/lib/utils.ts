@@ -82,28 +82,35 @@ export function readFileAsDataURL(file: File): Promise<string> {
   });
 }
 
-/** Downscale an image file to keep localStorage small. */
+/**
+ * Downscale an image file to keep saved data small.
+ * Reads the file directly through a temporary object URL (one conversion:
+ * File -> image -> JPEG data URL) and always releases the URL.
+ */
 export async function compressImage(file: File, maxSize = 1400, quality = 0.85): Promise<string> {
-  const dataUrl = await readFileAsDataURL(file);
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(img.width * scale));
-      canvas.height = Math.max(1, Math.round(img.height * scale));
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return resolve(dataUrl);
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      try {
-        resolve(canvas.toDataURL("image/jpeg", quality));
-      } catch {
-        resolve(dataUrl);
-      }
-    };
-    img.onerror = () => resolve(dataUrl);
-    img.src = dataUrl;
-  });
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("Could not read that image"));
+      image.src = url;
+    });
+    const scale = Math.min(1, maxSize / Math.max(img.width || 1, img.height || 1));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round((img.width || 1) * scale));
+    canvas.height = Math.max(1, Math.round((img.height || 1) * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return await readFileAsDataURL(file);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    try {
+      return canvas.toDataURL("image/jpeg", quality);
+    } catch {
+      return await readFileAsDataURL(file);
+    }
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export function imageDims(dataUrl: string): Promise<{ width: number; height: number }> {

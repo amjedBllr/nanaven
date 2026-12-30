@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Archive, Globe2, Image as ImageIcon, Lock, MoreHorizontal, Trash2, Users } from "lucide-react";
 import type { Collection } from "@/lib/types";
-import { useApp } from "@/lib/store";
+import { selectCurrentUser, selectPictureCountByCollection, selectUserById, useAppSelector } from "@/lib/store";
 import { formatDate, timeAgo } from "@/lib/utils";
 import { Avatar } from "./avatar";
 import { PictureImage } from "./pictures";
@@ -30,10 +30,14 @@ export function CollectionCard({
   onArchive?: (c: Collection) => void;
   onDelete?: (c: Collection) => void;
 }) {
-  const { users, currentUser, pictures } = useApp();
-  const owner = users.find((u) => u.id === collection.ownerId);
-  const count = pictures.filter((p) => p.collectionId === collection.id).length;
+  const currentUser = useAppSelector(selectCurrentUser);
+  const owner = useAppSelector((s) => selectUserById(s, collection.ownerId));
+  const counts = useAppSelector(selectPictureCountByCollection);
+  const usersById = useAppSelector((s) => s.users.byId);
+  const count = counts[collection.id] ?? 0;
   const isOwner = collection.ownerId === currentUser.id;
+  const memberUsers = collection.members.slice(0, 4).map((m) => usersById[m.userId]);
+  const listMemberUsers = collection.members.slice(0, 3).map((m) => usersById[m.userId]);
 
   if (view === "list") {
     return (
@@ -55,8 +59,8 @@ export function CollectionCard({
           </div>
         </div>
         <div className="hidden items-center -space-x-2 pr-1 sm:flex">
-          {collection.members.slice(0, 3).map((m) => (
-            <Avatar key={m.userId} user={users.find((u) => u.id === m.userId)} size={28} className="ring-2 ring-surface rounded-full" />
+          {collection.members.slice(0, 3).map((m, i) => (
+            <Avatar key={m.userId} user={listMemberUsers[i]} size={28} className="ring-2 ring-surface rounded-full" />
           ))}
         </div>
         <Dropdown
@@ -137,8 +141,8 @@ export function CollectionCard({
         </p>
         <div className="mt-3 flex items-center justify-between gap-2">
           <div className="flex items-center -space-x-2">
-            {collection.members.slice(0, 4).map((m) => (
-              <Avatar key={m.userId} user={users.find((u) => u.id === m.userId)} size={26} className="rounded-full ring-2 ring-surface" />
+            {collection.members.slice(0, 4).map((m, i) => (
+              <Avatar key={m.userId} user={memberUsers[i]} size={26} className="rounded-full ring-2 ring-surface" />
             ))}
             {collection.members.length > 4 ? (
               <span className="grid h-[26px] w-[26px] place-items-center rounded-full bg-hover text-[10px] font-semibold text-ink-soft ring-2 ring-surface">+{collection.members.length - 4}</span>
@@ -154,8 +158,8 @@ export function CollectionCard({
 }
 
 export function OwnerLabel({ collection }: { collection: Collection }) {
-  const { users, currentUser } = useApp();
-  const owner = users.find((u) => u.id === collection.ownerId);
+  const currentUser = useAppSelector(selectCurrentUser);
+  const owner = useAppSelector((s) => selectUserById(s, collection.ownerId));
   return (
     <span className="inline-flex items-center gap-2 text-sm text-ink-soft">
       <Avatar user={owner} size={24} />

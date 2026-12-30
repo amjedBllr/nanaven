@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, Monitor, Moon, RotateCcw, Sun } from "lucide-react";
 import type { SpaceTheme, ThemeMode, ThemePalette } from "@/lib/types";
-import { useApp } from "@/lib/store";
+import { selectHydrated, selectSpaceTheme, useAppActions, useAppSelector } from "@/lib/store";
 import { defaultDark, defaultLight, paletteSwatches, themePresets } from "@/lib/theme";
 import { readable } from "@/lib/utils";
 import { Button, ColorField, ConfirmDialog, PageHeader, Segmented } from "@/components/ui";
@@ -18,7 +18,9 @@ const groups: Array<{ title: string; hint: string; keys: Array<keyof ThemePalett
 ];
 
 export default function SpaceAppearancePage() {
-  const { hydrated, spaceTheme, updateSpaceTheme, applyThemePreset, resetSpaceTheme, toast } = useApp();
+  const hydrated = useAppSelector(selectHydrated);
+  const spaceTheme = useAppSelector(selectSpaceTheme);
+  const { updateSpaceTheme, applyThemePreset, resetSpaceTheme, toast } = useAppActions();
   const [editMode, setEditMode] = useState<"light" | "dark">("light");
   const [resetOpen, setResetOpen] = useState(false);
 

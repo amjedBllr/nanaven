@@ -4,10 +4,19 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { Archive, FolderHeart, LayoutGrid, List, Plus } from "lucide-react";
 import type { Collection } from "@/lib/types";
-import { useApp } from "@/lib/store";
+import {
+  selectCollections,
+  selectCurrentUser,
+  selectHydrated,
+  selectPictureCountByCollection,
+  useAppActions,
+  useAppSelector,
+} from "@/lib/store";
 import { CollectionCard } from "@/components/collection-card";
 import { CreateCollectionDialog } from "@/components/collection-dialogs";
 import { Button, ConfirmDialog, EmptyState, PageHeader, SearchInput, Segmented, Select, Skeleton } from "@/components/ui";
+
+const PAGE_SIZE = 24;
 
 type Filter = "all" | "owned" | "shared" | "recent" | "archived";
 type Sort = "updated" | "name" | "created" | "pictures";
@@ -34,7 +43,12 @@ function CollectionsSkeleton() {
 function CollectionsContent() {
   const router = useRouter();
   const params = useSearchParams();
-  const { hydrated, collections, currentUser, pictures, setArchived, deleteCollection, toast } = useApp();
+  const hydrated = useAppSelector(selectHydrated);
+  const collections = useAppSelector(selectCollections);
+  const currentUser = useAppSelector(selectCurrentUser);
+  const countByCollection = useAppSelector(selectPictureCountByCollection);
+  const { setArchived, deleteCollection, toast } = useAppActions();
+  const [visible, setVisible] = useState(PAGE_SIZE);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("updated");
@@ -61,8 +75,6 @@ function CollectionsContent() {
     };
   }, [collections, currentUser.id]);
 
-  const pictureCount = (c: Collection) => pictures.filter((p) => p.collectionId === c.id).length;
-
   const list = useMemo(() => {
     let items = [...collections];
     if (filter === "archived") items = items.filter((c) => c.archived);
@@ -77,11 +89,18 @@ function CollectionsContent() {
     items.sort((a, b) => {
       if (sort === "name") return a.name.localeCompare(b.name);
       if (sort === "created") return +new Date(b.createdAt) - +new Date(a.createdAt);
-      if (sort === "pictures") return pictureCount(b) - pictureCount(a);
+      if (sort === "pictures") return (countByCollection[b.id] ?? 0) - (countByCollection[a.id] ?? 0);
       return +new Date(b.updatedAt) - +new Date(a.updatedAt);
     });
     return items;
-  }, [collections, filter, search, sort, currentUser.id, pictures]);
+  }, [collections, filter, search, sort, currentUser.id, countByCollection]);
+
+  const visibleList = useMemo(() => list.slice(0, visible), [list, visible]);
+
+  // Show the first page again when the filters change.
+  useEffect(() => {
+    setVisible(PAGE_SIZE);
+  }, [filter, search, sort]);
 
   if (!hydrated) return <CollectionsSkeleton />;
 
@@ -164,17 +183,28 @@ function CollectionsContent() {
         )
       ) : view === "grid" ? (
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-          {list.map((c) => (
+          {visibleList.map((c) => (
             <CollectionCard key={c.id} collection={c} onArchive={setToArchive} onDelete={setToDelete} />
           ))}
         </div>
       ) : (
         <div className="space-y-3">
-          {list.map((c) => (
+          {visibleList.map((c) => (
             <CollectionCard key={c.id} collection={c} view="list" onArchive={setToArchive} onDelete={setToDelete} />
           ))}
         </div>
       )}
+
+      {list.length > visible ? (
+        <div className="mt-6 flex flex-col items-center gap-2">
+          <p className="text-xs text-ink-soft" aria-live="polite">
+            Showing {visibleList.length} of {list.length} collections
+          </p>
+          <Button variant="secondary" onClick={() => setVisible((v) => v + PAGE_SIZE)}>
+            Show more collections
+          </Button>
+        </div>
+      ) : null}
 
       <CreateCollectionDialog open={createOpen} onClose={() => setCreateOpen(false)} onCreated={(id) => router.push(`/collections/${id}`)} />
 

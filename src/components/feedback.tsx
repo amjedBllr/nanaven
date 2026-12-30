@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { CheckCircle2, ImagePlus, MessageSquareHeart, X } from "lucide-react";
 import type { FeedbackType } from "@/lib/types";
-import { useApp } from "@/lib/store";
+import { selectFeedback, useAppActions, useAppSelector } from "@/lib/store";
 import { compressImage, isValidImage } from "@/lib/utils";
 import { Button, Dialog, Field, Input, Textarea } from "./ui";
 
@@ -34,7 +34,8 @@ export function FeedbackButton() {
 }
 
 function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { submitFeedback, toast, feedback } = useApp();
+  const feedback = useAppSelector(selectFeedback);
+  const { submitFeedback, toast } = useAppActions();
   const [type, setType] = useState<FeedbackType>("suggestion");
   const [subject, setSubject] = useState("");
   const [description, setDescription] = useState("");
@@ -45,7 +46,7 @@ function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void 
   const [done, setDone] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const reset = () => {
+  const reset = useCallback(() => {
     setType("suggestion");
     setSubject("");
     setDescription("");
@@ -54,12 +55,12 @@ function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void 
     setErrors({});
     setDone(false);
     setSubmitting(false);
-  };
+  }, []);
 
-  const close = () => {
+  const close = useCallback(() => {
     onClose();
     window.setTimeout(reset, 250);
-  };
+  }, [onClose, reset]);
 
   const onPick = async (file: File | undefined) => {
     if (!file) return;

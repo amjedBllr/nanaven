@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import React from "react";
+import React, { useMemo } from "react";
 import { CalendarDays, Image as ImageIcon, MapPin, Sparkles, Users } from "lucide-react";
 import type { Collection, Picture, ProfileAppearance, User } from "@/lib/types";
 import { displayFonts } from "@/lib/profile-decorations";
@@ -166,11 +166,21 @@ export function ProfileView({
   const gapClass = app.sectionSpacing === "cozy" ? "space-y-4" : app.sectionSpacing === "airy" ? "space-y-9" : "space-y-6";
   const displayFamily = loadFont(app.displayFont);
   const headingFamily = loadFont(app.headingFont);
-  const contributions = pictures.filter((p) => p.uploaderId === user.id).slice(0, 4);
-  const owned = collections.filter((c) => c.ownerId === user.id || c.members.some((m) => m.userId === user.id));
+  const { countByCollection, collectionsById } = useMemo(() => {
+    const byColl: Record<string, number> = {};
+    for (const p of pictures) byColl[p.collectionId] = (byColl[p.collectionId] ?? 0) + 1;
+    const byId: Record<string, Collection> = {};
+    for (const c of collections) byId[c.id] = c;
+    return { countByCollection: byColl, collectionsById: byId };
+  }, [pictures, collections]);
+  const contributions = useMemo(() => pictures.filter((p) => p.uploaderId === user.id).slice(0, 4), [pictures, user.id]);
+  const owned = useMemo(
+    () => collections.filter((c) => c.ownerId === user.id || c.members.some((m) => m.userId === user.id)),
+    [collections, user.id]
+  );
   const statsData = stats ?? {
     collections: owned.length,
-    pictures: owned.reduce((n, c) => n + pictures.filter((p) => p.collectionId === c.id).length, 0),
+    pictures: owned.reduce((n, c) => n + (countByCollection[c.id] ?? 0), 0),
     contributions: pictures.filter((p) => p.uploaderId === user.id).length,
   };
 
@@ -235,7 +245,7 @@ export function ProfileView({
                     <div className="p-3">
                       <p className="truncate text-sm font-semibold" style={{ color: app.textColor }}>{c.name}</p>
                       <p className="mt-0.5 text-[11px]" style={{ color: app.mutedColor }}>
-                        {pictures.filter((p) => p.collectionId === c.id).length} pictures · {timeAgo(c.updatedAt)}
+                        {countByCollection[c.id] ?? 0} pictures · {timeAgo(c.updatedAt)}
                       </p>
                     </div>
                   </>
@@ -254,7 +264,7 @@ export function ProfileView({
         {contributions.length ? (
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {contributions.map((p) => {
-              const coll = collections.find((c) => c.id === p.collectionId);
+              const coll = collectionsById[p.collectionId];
               return wrap(
                 `/collections/${p.collectionId}?picture=${p.id}`,
                 <div className="overflow-hidden rounded-2xl" style={{ background: hexA(app.surface, 0.92), border: `1px solid ${hexA(app.accent, 0.2)}` }}>

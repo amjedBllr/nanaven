@@ -15,7 +15,16 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { AvatarShape, CoverKind, ProfileAppearance, ProfileLayout } from "@/lib/types";
-import { useApp } from "@/lib/store";
+import {
+  selectCollections,
+  selectCurrentUser,
+  selectHydrated,
+  selectPictures,
+  selectProfileAppearance,
+  selectUsers,
+  useAppActions,
+  useAppSelector,
+} from "@/lib/store";
 import {
   avatarFrames,
   coverGradients,
@@ -55,18 +64,13 @@ const sectionLabels: Record<string, string> = {
 
 export default function ProfileAppearancePage() {
   const router = useRouter();
-  const {
-    hydrated,
-    currentUser,
-    profileAppearance,
-    updateProfile,
-    updateProfileAppearance,
-    resetProfileAppearance,
-    collections,
-    pictures,
-    users,
-    toast,
-  } = useApp();
+  const hydrated = useAppSelector(selectHydrated);
+  const currentUser = useAppSelector(selectCurrentUser);
+  const profileAppearance = useAppSelector(selectProfileAppearance);
+  const collections = useAppSelector(selectCollections);
+  const pictures = useAppSelector(selectPictures);
+  const users = useAppSelector(selectUsers);
+  const { updateProfile, updateProfileAppearance, toast } = useAppActions();
 
   const [draft, setDraft] = useState<ProfileAppearance>(profileAppearance);
   const [tab, setTab] = useState<TabId>("avatar");

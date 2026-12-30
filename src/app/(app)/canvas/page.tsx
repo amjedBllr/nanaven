@@ -4,10 +4,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { Frame, Plus } from "lucide-react";
 import type { CanvasProject } from "@/lib/types";
-import { useApp } from "@/lib/store";
+import { selectCanvases, selectCurrentUser, selectHydrated, useAppActions, useAppSelector } from "@/lib/store";
 import { CanvasProjectCard } from "@/components/canvas-card";
 import { CreateCanvasDialog, RenameCanvasModal } from "@/components/canvas-dialogs";
 import { Button, ConfirmDialog, EmptyState, PageHeader, SearchInput, Select, Skeleton } from "@/components/ui";
+
+const CANVAS_PAGE_SIZE = 12;
 
 type Filter = "all" | "owned";
 type Sort = "edited" | "created" | "name";
@@ -34,7 +36,11 @@ function ListSkeleton() {
 function CanvasListContent() {
   const router = useRouter();
   const params = useSearchParams();
-  const { hydrated, canvases, currentUser, deleteCanvas, duplicateCanvas, toast } = useApp();
+  const hydrated = useAppSelector(selectHydrated);
+  const canvases = useAppSelector(selectCanvases);
+  const currentUser = useAppSelector(selectCurrentUser);
+  const { deleteCanvas, duplicateCanvas, toast } = useAppActions();
+  const [visible, setVisible] = useState(CANVAS_PAGE_SIZE);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("edited");
@@ -61,6 +67,12 @@ function CanvasListContent() {
     });
     return items;
   }, [canvases, filter, search, sort, currentUser.id]);
+
+  useEffect(() => {
+    setVisible(CANVAS_PAGE_SIZE);
+  }, [filter, search, sort]);
+
+  const visibleList = useMemo(() => list.slice(0, visible), [list, visible]);
 
   if (!hydrated) return <ListSkeleton />;
 
@@ -110,7 +122,7 @@ function CanvasListContent() {
         )
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-          {list.map((cv) => (
+          {visibleList.map((cv) => (
             <CanvasProjectCard
               key={cv.id}
               project={cv}
@@ -124,6 +136,17 @@ function CanvasListContent() {
           ))}
         </div>
       )}
+
+      {list.length > visible ? (
+        <div className="mt-6 flex flex-col items-center gap-2">
+          <p className="text-xs text-ink-soft" aria-live="polite">
+            Showing {visibleList.length} of {list.length} canvases
+          </p>
+          <Button variant="secondary" onClick={() => setVisible((v) => v + CANVAS_PAGE_SIZE)}>
+            Show more canvases
+          </Button>
+        </div>
+      ) : null}
 
       <CreateCanvasDialog open={createOpen} onClose={() => setCreateOpen(false)} onCreated={(id) => router.push(`/canvas/${id}`)} />
       <RenameCanvasModal project={renaming} open={Boolean(renaming)} onClose={() => setRenaming(null)} />

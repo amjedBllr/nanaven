@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ImagePlus, Trash2, UploadCloud } from "lucide-react";
-import { useApp } from "@/lib/store";
+import { selectUploadableCollections, useAppActions, useAppSelector } from "@/lib/store";
 import { compressImage, imageDims, isValidImage } from "@/lib/utils";
 import { Button, Dialog, Field, Input, Select } from "./ui";
 
 interface Picked {
   id: string;
-  name: string;
+  file: File;
+  /** Temporary object URL used only for the on-screen preview. */
   preview: string;
   caption: string;
 }
@@ -26,25 +27,46 @@ export function UploadPictureDialog({
   initialCollectionId?: string;
   onUploaded?: (collectionId: string) => void;
 }) {
-  const { collections, canUpload, addPicture, toast } = useApp();
-  const uploadable = useMemo(() => collections.filter((c) => !c.archived && canUpload(c)), [collections, canUpload]);
+  const uploadable = useAppSelector(selectUploadableCollections);
+  const { addPicture, toast } = useAppActions();
   const [collectionId, setCollectionId] = useState(fixedCollectionId ?? initialCollectionId ?? "");
   const [picked, setPicked] = useState<Picked[]>([]);
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const pickedRef = useRef<Picked[]>([]);
+  pickedRef.current = picked;
+
+  /** Release a temporary preview URL. */
+  const release = useCallback((preview: string) => {
+    try {
+      URL.revokeObjectURL(preview);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  // Release all previews when the dialog unmounts.
+  useEffect(() => {
+    return () => {
+      for (const item of pickedRef.current) release(item.preview);
+    };
+  }, [release]);
 
   useEffect(() => {
     if (open) {
       setCollectionId(fixedCollectionId ?? initialCollectionId ?? uploadable[0]?.id ?? "");
-      setPicked([]);
+      setPicked((prev) => {
+        for (const item of prev) release(item.preview);
+        return [];
+      });
       setError("");
       setUploading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const onFiles = async (files: FileList | null) => {
+  const onFiles = (files: FileList | null) => {
     if (!files || !files.length) return;
     setError("");
     const next: Picked[] = [];
@@ -55,19 +77,34 @@ export function UploadPictureDialog({
         continue;
       }
       try {
-        const preview = await new Promise<string>((resolve, reject) => {
-          const r = new FileReader();
-          r.onload = () => resolve(String(r.result));
-          r.onerror = () => reject(new Error("read"));
-          r.readAsDataURL(file);
+        // Only create a lightweight preview URL. The file itself is compressed
+        // once, directly from the File object, when the user confirms.
+        const preview = URL.createObjectURL(file);
+        next.push({
+          id: `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          file,
+          preview,
+          caption: "",
         });
-        next.push({ id: `${file.name}-${Date.now()}-${Math.random()}`, name: file.name, preview, caption: "" });
       } catch {
         bad.push(file.name);
       }
     }
     setPicked((prev) => [...prev, ...next]);
-    if (bad.length) setError(`${bad.length} file${bad.length === 1 ? " was" : "s were"} skipped. Use images under 8 MB.`);
+    if (bad.length) setError(`${bad.length} file${bad.length === 1 ? " was" : "s were"} skipped: ${bad.join(", ")}. Use images under 8 MB.`);
+  };
+
+  const removePicked = (id: string) => {
+    setPicked((prev) => {
+      const target = prev.find((x) => x.id === id);
+      if (target) release(target.preview);
+      return prev.filter((x) => x.id !== id);
+    });
+  };
+
+  const closeDialog = () => {
+    if (uploading) return;
+    onClose();
   };
 
   const submit = async () => {
@@ -80,12 +117,12 @@ export function UploadPictureDialog({
       return;
     }
     setUploading(true);
-    try {
-      for (const item of picked) {
-        const res = await fetch(item.preview);
-        const blob = await res.blob();
-        const file = new File([blob], item.name, { type: blob.type || "image/jpeg" });
-        const data = await compressImage(file, 1400, 0.82);
+    setError("");
+    let added = 0;
+    const failed: string[] = [];
+    for (const item of picked) {
+      try {
+        const data = await compressImage(item.file, 1400, 0.82);
         const dims = await imageDims(data);
         addPicture(collectionId, {
           url: data,
@@ -93,29 +130,50 @@ export function UploadPictureDialog({
           width: dims.width,
           height: dims.height,
         });
+        added += 1;
+      } catch {
+        failed.push(item.file.name);
       }
-      toast(`${picked.length} picture${picked.length === 1 ? "" : "s"} added.`);
-      onUploaded?.(collectionId);
-      onClose();
-    } catch {
-      setError("Upload failed. Try smaller images.");
-    } finally {
-      setUploading(false);
     }
+    setUploading(false);
+    if (added > 0) {
+      toast(`${added} picture${added === 1 ? "" : "s"} added.`);
+      onUploaded?.(collectionId);
+    }
+    if (failed.length) {
+      // Keep the failed files in the list so the user can retry.
+      setPicked((prev) => {
+        const keep = prev.filter((x) => failed.includes(x.file.name));
+        for (const item of prev) if (!failed.includes(item.file.name)) release(item.preview);
+        return keep;
+      });
+      setError(`${failed.length} picture${failed.length === 1 ? "" : "s"} could not be added: ${failed.join(", ")}. Try smaller images.`);
+      return;
+    }
+    setPicked((prev) => {
+      for (const item of prev) release(item.preview);
+      return [];
+    });
+    onClose();
   };
+
+  const countLabel = useMemo(
+    () => (uploading ? "Adding…" : `Add ${picked.length || ""} picture${picked.length === 1 ? "" : "s"}`.replace(/\s+/g, " ").trim()),
+    [uploading, picked.length]
+  );
 
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={closeDialog}
       title="Upload pictures"
       description="Pictures stay on this device in the demo. They are stored locally."
       size="lg"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={uploading}>Cancel</Button>
+          <Button variant="secondary" onClick={closeDialog} disabled={uploading}>Cancel</Button>
           <Button onClick={() => void submit()} loading={uploading} disabled={!uploadable.length}>
-            {uploading ? "Adding…" : `Add ${picked.length || ""} picture${picked.length === 1 ? "" : "s"}`.replace(/\s+/g, " ").trim()}
+            {countLabel}
           </Button>
         </>
       }
@@ -150,7 +208,7 @@ export function UploadPictureDialog({
             multiple
             className="sr-only"
             onChange={(e) => {
-              void onFiles(e.target.files);
+              onFiles(e.target.files);
               e.target.value = "";
             }}
           />
@@ -164,11 +222,11 @@ export function UploadPictureDialog({
               <div key={p.id} className="overflow-hidden rounded-2xl border border-line bg-surface">
                 <div className="relative">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={p.preview} alt={p.name} className="aspect-[4/3] w-full object-cover" />
+                  <img src={p.preview} alt={p.file.name} className="aspect-[4/3] w-full object-cover" />
                   <button
                     type="button"
-                    onClick={() => setPicked((prev) => prev.filter((x) => x.id !== p.id))}
-                    aria-label={`Remove ${p.name}`}
+                    onClick={() => removePicked(p.id)}
+                    aria-label={`Remove ${p.file.name}`}
                     className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-surface/90 text-ink shadow-soft hover:text-danger"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -181,7 +239,7 @@ export function UploadPictureDialog({
                       setPicked((prev) => prev.map((x) => (x.id === p.id ? { ...x, caption: e.target.value } : x)))
                     }
                     placeholder="Add a caption"
-                    aria-label={`Caption for ${p.name}`}
+                    aria-label={`Caption for ${p.file.name}`}
                     className="!py-1.5 !text-xs"
                     maxLength={140}
                   />

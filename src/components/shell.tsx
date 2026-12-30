@@ -15,7 +15,7 @@ import {
   User as UserIcon,
   X,
 } from "lucide-react";
-import { useApp } from "@/lib/store";
+import { selectCurrentUser, selectPendingInvitesCount, useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { Avatar } from "./avatar";
 
@@ -58,8 +58,8 @@ function isActive(pathname: string, href: string) {
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { currentUser, collections } = useApp();
-  const pendingInvites = collections.reduce((n, c) => n + c.invitations.filter((i) => i.status === "pending" && i.invitedBy !== currentUser.id).length, 0);
+  const currentUser = useAppSelector(selectCurrentUser);
+  const pendingInvites = useAppSelector(selectPendingInvitesCount);
 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-nav lg:flex">

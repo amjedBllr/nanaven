@@ -41,3 +41,6 @@ pnpm-debug.log*
 .idea
 .vscode/*
 !.vscode/extensions.json
+
+# Test output
+/coverage

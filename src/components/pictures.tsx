@@ -13,7 +13,7 @@ import {
   Maximize2,
 } from "lucide-react";
 import type { Collection, Picture } from "@/lib/types";
-import { useApp } from "@/lib/store";
+import { selectCanDeletePicture, selectUserById, useAppActions, useAppSelector } from "@/lib/store";
 import { cn, downloadDataUrl, formatDate, timeAgo } from "@/lib/utils";
 import { Avatar } from "./avatar";
 import { Button, ConfirmDialog, Dialog, Dropdown, Field, Input, MenuItem, Textarea } from "./ui";
@@ -73,7 +73,7 @@ export function EditPictureDialog({
   open: boolean;
   onClose: () => void;
 }) {
-  const { updatePicture, toast } = useApp();
+  const { updatePicture, toast } = useAppActions();
   const [caption, setCaption] = useState("");
   const [description, setDescription] = useState("");
   useEffect(() => {
@@ -144,11 +144,11 @@ export function PictureCard({
   onOpen: (p: Picture) => void;
   variant?: "grid" | "feed";
 }) {
-  const { users, canDeletePicture, removePicture, toast } = useApp();
-  const uploader = users.find((u) => u.id === picture.uploaderId);
+  const uploader = useAppSelector((s) => selectUserById(s, picture.uploaderId));
+  const allowed = useAppSelector((s) => selectCanDeletePicture(s, picture.id));
+  const { removePicture, toast } = useAppActions();
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const allowed = canDeletePicture(picture);
   const radius = collection?.appearance.cardRadius ?? 18;
   const shadow = collection?.appearance.cardShadow;
   const frame = collection?.appearance.frame ?? "none";
@@ -279,12 +279,13 @@ export function PictureLightbox({
   onClose: () => void;
   collection: Collection | undefined;
 }) {
-  const { users, canDeletePicture, removePicture, toast } = useApp();
+  const { removePicture, toast } = useAppActions();
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const picture = index !== null ? pictures[index] : undefined;
-  const uploader = users.find((u) => u.id === picture?.uploaderId);
+  const uploader = useAppSelector((s) => (picture ? selectUserById(s, picture.uploaderId) : undefined));
+  const allowed = useAppSelector((s) => (picture ? selectCanDeletePicture(s, picture.id) : false));
 
   const go = useCallback(
     (dir: number) => {
@@ -314,7 +315,6 @@ export function PictureLightbox({
   }, [index, onClose, go]);
 
   if (index === null || !picture) return null;
-  const allowed = canDeletePicture(picture);
 
   const download = async () => {
     if (picture.url.startsWith("data:")) {

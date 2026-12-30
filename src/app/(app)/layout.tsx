@@ -1,6 +1,7 @@
 import { Sidebar, MobileNav } from "@/components/shell";
 import { Toaster } from "@/components/toaster";
 import { FeedbackButton } from "@/components/feedback";
+import { StorageNotice } from "@/components/storage-notice";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -13,6 +14,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </div>
       <MobileNav />
       <FeedbackButton />
+      <StorageNotice />
       <Toaster />
     </div>
   );

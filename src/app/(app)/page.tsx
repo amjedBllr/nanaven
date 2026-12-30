@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import {
   Bell,
   ChevronRight,
@@ -15,7 +15,18 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { useApp } from "@/lib/store";
+import {
+  selectCurrentUser,
+  selectHydrated,
+  selectPendingInvitesCount,
+  selectProfileAppearance,
+  selectRecentActivity,
+  selectRecentCanvases,
+  selectRecentCollections,
+  selectRecentPictures,
+  useAppActions,
+  useAppSelector,
+} from "@/lib/store";
 import { cn, timeAgo } from "@/lib/utils";
 import { Avatar } from "@/components/avatar";
 import { CollectionCard } from "@/components/collection-card";
@@ -56,7 +67,17 @@ function HomeSkeleton() {
 function HomeContent() {
   const router = useRouter();
   const params = useSearchParams();
-  const { hydrated, currentUser, collections, pictures, canvases, activity, users, duplicateCanvas, deleteCanvas, updateCanvas, toast, profileAppearance } = useApp();
+  const hydrated = useAppSelector(selectHydrated);
+  const currentUser = useAppSelector(selectCurrentUser);
+  const recentCollections = useAppSelector(selectRecentCollections);
+  const recentPictures = useAppSelector(selectRecentPictures);
+  const recentCanvases = useAppSelector(selectRecentCanvases);
+  const recentActivity = useAppSelector(selectRecentActivity);
+  const pendingInvites = useAppSelector(selectPendingInvitesCount);
+  const profileAppearance = useAppSelector(selectProfileAppearance);
+  const usersById = useAppSelector((s) => s.users.byId);
+  const collectionsById = useAppSelector((s) => s.collections.byId);
+  const { duplicateCanvas, deleteCanvas, updateCanvas, toast } = useAppActions();
   const [uploadOpen, setUploadOpen] = useState(false);
   const [greeting, setGreeting] = useState("Welcome back");
   const [renaming, setRenaming] = useState<CanvasProject | null>(null);
@@ -72,25 +93,6 @@ function HomeContent() {
       router.replace("/");
     }
   }, [params, router]);
-
-  const recentCollections = useMemo(
-    () => [...collections].filter((c) => !c.archived).sort((a, b) => +new Date(b.lastAccessedAt) - +new Date(a.lastAccessedAt)).slice(0, 3),
-    [collections]
-  );
-  const recentPictures = useMemo(
-    () => [...pictures].filter((p) => collections.some((c) => c.id === p.collectionId && !c.archived)).sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 4),
-    [pictures, collections]
-  );
-  const recentCanvases = useMemo(
-    () => [...canvases].sort((a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt)).slice(0, 2),
-    [canvases]
-  );
-  const recentActivity = useMemo(
-    () => [...activity].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 6),
-    [activity]
-  );
-
-  const pendingInvites = collections.reduce((n, c) => n + c.invitations.filter((i) => i.status === "pending" && i.invitedBy !== currentUser.id).length, 0);
 
   if (!hydrated) return <HomeSkeleton />;
 
@@ -179,8 +181,8 @@ function HomeContent() {
           {recentPictures.length ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {recentPictures.map((p) => {
-                const uploader = users.find((u) => u.id === p.uploaderId);
-                const coll = collections.find((c) => c.id === p.collectionId);
+                const uploader = usersById[p.uploaderId];
+                const coll = collectionsById[p.collectionId];
                 return (
                   <Link
                     key={p.id}
@@ -217,8 +219,8 @@ function HomeContent() {
             {recentActivity.length ? (
               <ul className="space-y-3">
                 {recentActivity.map((a) => {
-                  const actor = users.find((u) => u.id === a.userId);
-                  const coll = a.collectionId ? collections.find((c) => c.id === a.collectionId) : null;
+                  const actor = usersById[a.userId];
+                  const coll = a.collectionId ? collectionsById[a.collectionId] : null;
                   return (
                     <li key={a.id} className="flex items-start gap-3">
                       <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-hover text-primary">{activityIcon(a.kind)}</span>

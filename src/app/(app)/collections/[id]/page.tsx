@@ -14,7 +14,15 @@ import {
   UploadCloud,
   Users,
 } from "lucide-react";
-import { useApp } from "@/lib/store";
+import {
+  canEditCollectionFor,
+  canUploadCollection,
+  selectCollectionPictureIds,
+  selectCurrentUser,
+  selectHydrated,
+  useAppActions,
+  useAppSelector,
+} from "@/lib/store";
 import { formatDate, timeAgo } from "@/lib/utils";
 import { Avatar } from "@/components/avatar";
 import { OwnerLabel, PrivacyBadge } from "@/components/collection-card";
@@ -22,6 +30,8 @@ import { CollectionSettingsDialog } from "@/components/collection-settings";
 import { PictureCard, PictureImage, PictureLightbox } from "@/components/pictures";
 import { UploadPictureDialog } from "@/components/upload-picture-dialog";
 import { Button, EmptyState, Segmented, Select, Skeleton } from "@/components/ui";
+
+const PICTURE_PAGE_SIZE = 24;
 
 type SortKey = "newest" | "oldest" | "caption";
 
@@ -49,22 +59,17 @@ function CollectionDetailContent() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const {
-    hydrated,
-    collections,
-    pictures,
-    users,
-    currentUser,
-    canUpload,
-    canEditCollection,
-    touchCollection,
-    updateCollectionAppearance,
-  } = useApp();
+  const hydrated = useAppSelector(selectHydrated);
+  const collection = useAppSelector((s) => (params?.id ? s.collections.byId[params.id] : undefined));
+  const picturesById = useAppSelector((s) => s.pictures.byId);
+  const pictureIdsByCollection = useAppSelector(selectCollectionPictureIds);
+  const usersById = useAppSelector((s) => s.users.byId);
+  const currentUser = useAppSelector(selectCurrentUser);
+  const { touchCollection, updateCollectionAppearance } = useAppActions();
 
   const id = params?.id;
-  const collection = collections.find((c) => c.id === id);
   const isOwner = collection?.ownerId === currentUser.id;
-  const editable = collection ? canEditCollection(collection) : false;
+  const editable = collection ? canEditCollectionFor(collection, currentUser.id) : false;
 
   const [uploadOpen, setUploadOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -88,14 +93,21 @@ function CollectionDetailContent() {
 
   const collPictures = useMemo(() => {
     if (!collection) return [];
-    const items = pictures.filter((p) => p.collectionId === collection.id);
+    const ids = pictureIdsByCollection[collection.id] ?? [];
+    const items = ids.map((pid) => picturesById[pid]).filter(Boolean);
     const sorted = [...items].sort((a, b) => {
       if (sort === "oldest") return +new Date(a.createdAt) - +new Date(b.createdAt);
       if (sort === "caption") return (a.caption || "zzz").localeCompare(b.caption || "zzz");
       return +new Date(b.createdAt) - +new Date(a.createdAt);
     });
     return sorted;
-  }, [pictures, collection, sort]);
+  }, [pictureIdsByCollection, picturesById, collection, sort]);
+
+  const [visibleCount, setVisibleCount] = useState(PICTURE_PAGE_SIZE);
+  useEffect(() => {
+    setVisibleCount(PICTURE_PAGE_SIZE);
+  }, [id, sort]);
+  const visiblePictures = useMemo(() => collPictures.slice(0, visibleCount), [collPictures, visibleCount]);
 
   useEffect(() => {
     const pid = searchParams.get("picture");
@@ -129,8 +141,7 @@ function CollectionDetailContent() {
   }
 
   const app = collection.appearance;
-  const owner = users.find((u) => u.id === collection.ownerId);
-  const canAdd = canUpload(collection) && !collection.archived;
+  const canAdd = canUploadCollection(collection, currentUser.id) && !collection.archived;
   const view = app.layout;
   const setView = (v: "grid" | "feed") => updateCollectionAppearance(collection.id, { layout: v });
   const openSettings = (tab: typeof settingsTab) => { setSettingsTab(tab); setSettingsOpen(true); };
@@ -205,7 +216,7 @@ function CollectionDetailContent() {
             >
               <span className="flex items-center -space-x-2">
                 {collection.members.slice(0, 5).map((m) => (
-                  <Avatar key={m.userId} user={users.find((u) => u.id === m.userId)} size={28} className="rounded-full ring-2" />
+                  <Avatar key={m.userId} user={usersById[m.userId]} size={28} className="rounded-full ring-2" />
                 ))}
               </span>
               <span className="inline-flex items-center gap-1 opacity-80"><Users className="h-4 w-4" /> {collection.members.length} member{collection.members.length === 1 ? "" : "s"}</span>
@@ -253,17 +264,28 @@ function CollectionDetailContent() {
         />
       ) : view === "grid" ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
-          {collPictures.map((p, i) => (
+          {visiblePictures.map((p, i) => (
             <PictureCard key={p.id} picture={p} collection={collection} onOpen={() => setLightboxIndex(i)} />
           ))}
         </div>
       ) : (
         <div className="mx-auto max-w-3xl space-y-4">
-          {collPictures.map((p, i) => (
+          {visiblePictures.map((p, i) => (
             <PictureCard key={p.id} picture={p} collection={collection} variant="feed" onOpen={() => setLightboxIndex(i)} />
           ))}
         </div>
       )}
+
+      {collPictures.length > visibleCount ? (
+        <div className="flex flex-col items-center gap-2 pt-2">
+          <p className="text-xs text-ink-soft" aria-live="polite">
+            Showing {visiblePictures.length} of {collPictures.length} pictures
+          </p>
+          <Button variant="secondary" onClick={() => setVisibleCount((v) => v + PICTURE_PAGE_SIZE)}>
+            Show more pictures
+          </Button>
+        </div>
+      ) : null}
 
       <UploadPictureDialog
         open={uploadOpen}

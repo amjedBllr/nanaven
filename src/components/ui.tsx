@@ -285,20 +285,29 @@ export function Dialog({
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  // Keep the latest close handler for Escape without restarting the focus setup.
+  // Re-running the effect on every render (or on a new onClose identity) would
+  // move focus back to the first focusable element while the user is typing.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     const timer = window.setTimeout(() => {
-      const focusable = panelRef.current?.querySelector<HTMLElement>(
+      // Do not steal focus if the user already focused a field inside the dialog.
+      const panel = panelRef.current;
+      if (!panel) return;
+      if (panel.contains(document.activeElement) && document.activeElement !== panel) return;
+      const focusable = panel.querySelector<HTMLElement>(
         "input, textarea, select, button:not([data-autofocus-skip]), [tabindex]:not([tabindex='-1'])"
       );
-      (focusable ?? panelRef.current)?.focus();
+      (focusable ?? panel)?.focus();
     }, 30);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
       if (e.key === "Tab" && panelRef.current) {
         const nodes = panelRef.current.querySelectorAll<HTMLElement>(
@@ -325,7 +334,9 @@ export function Dialog({
       document.body.style.overflow = prevOverflow;
       prev?.focus?.();
     };
-  }, [open, onClose]);
+    // Focus setup/cleanup depends only on `open`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   if (!open) return null;
   const sizes = { sm: "sm:max-w-sm", md: "sm:max-w-lg", lg: "sm:max-w-2xl", xl: "sm:max-w-4xl" };

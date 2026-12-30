@@ -4,11 +4,22 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Check, ChevronRight, Monitor, Moon, Palette, RotateCcw, Save, Sun, UserCog } from "lucide-react";
 import type { ThemeMode } from "@/lib/types";
-import { useApp } from "@/lib/store";
+import {
+  selectCurrentUser,
+  selectHydrated,
+  selectProfileAppearance,
+  selectSpaceTheme,
+  useAppActions,
+  useAppSelector,
+} from "@/lib/store";
 import { Button, ConfirmDialog, Field, Input, PageHeader, Segmented, Switch } from "@/components/ui";
 
 export default function SettingsPage() {
-  const { hydrated, currentUser, updateProfile, spaceTheme, updateSpaceTheme, resetDemoData, toast, profileAppearance } = useApp();
+  const hydrated = useAppSelector(selectHydrated);
+  const currentUser = useAppSelector(selectCurrentUser);
+  const spaceTheme = useAppSelector(selectSpaceTheme);
+  const profileAppearance = useAppSelector(selectProfileAppearance);
+  const { updateProfile, updateSpaceTheme, resetDemoData, toast } = useAppActions();
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [pronouns, setPronouns] = useState("");

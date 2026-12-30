@@ -4,14 +4,30 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ImagePlus, Palette, Pencil, Settings, Sparkles } from "lucide-react";
 import type { User } from "@/lib/types";
-import { useApp } from "@/lib/store";
+import {
+  selectCollections,
+  selectCurrentUser,
+  selectHydrated,
+  selectPictures,
+  selectProfileAppearance,
+  selectProfileStats,
+  selectUsers,
+  useAppActions,
+  useAppSelector,
+} from "@/lib/store";
 import { compressImage, isValidImage } from "@/lib/utils";
 import { Avatar } from "@/components/avatar";
 import { ProfileView } from "@/components/profile-view";
 import { Button, Dialog, Field, Input, Skeleton, Textarea } from "@/components/ui";
 
 export default function ProfilePage() {
-  const { hydrated, currentUser, users, profileAppearance, collections, pictures } = useApp();
+  const hydrated = useAppSelector(selectHydrated);
+  const currentUser = useAppSelector(selectCurrentUser);
+  const users = useAppSelector(selectUsers);
+  const profileAppearance = useAppSelector(selectProfileAppearance);
+  const collections = useAppSelector(selectCollections);
+  const pictures = useAppSelector(selectPictures);
+  const { stats } = useAppSelector(selectProfileStats);
   const [editOpen, setEditOpen] = useState(false);
 
   if (!hydrated) {
@@ -50,6 +66,7 @@ export default function ProfilePage() {
         collections={collections}
         pictures={pictures}
         users={users}
+        stats={stats}
       />
 
       <p className="flex items-center gap-2 text-xs text-ink-soft">
@@ -63,7 +80,8 @@ export default function ProfilePage() {
 }
 
 function EditProfileDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { currentUser, updateProfile, toast } = useApp();
+  const currentUser = useAppSelector(selectCurrentUser);
+  const { updateProfile, toast } = useAppActions();
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [bio, setBio] = useState("");

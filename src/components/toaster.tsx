@@ -1,10 +1,11 @@
 "use client";
 
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
-import { useApp } from "@/lib/store";
+import { selectToasts, useAppActions, useAppSelector } from "@/lib/store";
 
 export function Toaster() {
-  const { toasts, dismissToast } = useApp();
+  const toasts = useAppSelector(selectToasts);
+  const { dismissToast } = useAppActions();
   if (!toasts.length) return null;
   const icons = {
     success: <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-300" />,

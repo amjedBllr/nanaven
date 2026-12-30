@@ -3,7 +3,13 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Bell, BellRing, Check, Clock, Image as ImageIcon, Mail, Sparkles, UserPlus, X } from "lucide-react";
-import { useApp } from "@/lib/store";
+import {
+  selectCollections,
+  selectCurrentUser,
+  selectHydrated,
+  useAppActions,
+  useAppSelector,
+} from "@/lib/store";
 import { formatDate, timeAgo } from "@/lib/utils";
 import { Avatar } from "@/components/avatar";
 import { PageHeader } from "@/components/ui";
@@ -12,16 +18,24 @@ import { cn } from "@/lib/utils";
 type Tab = "all" | "invites" | "activity";
 
 export default function NotificationsPage() {
-  const { hydrated, collections, users, currentUser, activity, updateCollection, toast } = useApp();
+  const hydrated = useAppSelector(selectHydrated);
+  const collections = useAppSelector(selectCollections);
+  const collectionsById = useAppSelector((s) => s.collections.byId);
+  const usersById = useAppSelector((s) => s.users.byId);
+  const currentUser = useAppSelector(selectCurrentUser);
+  const activity = useAppSelector((s) => s.activity);
+  const { updateCollection, toast } = useAppActions();
   const [tab, setTab] = useState<Tab>("all");
 
   const invites = collections.flatMap((c) =>
-    c.invitations.filter((i) => i.userId === currentUser.id && i.status === "pending").map((i) => ({ collection: c, invitation: i }))
+    c.invitations
+      .filter((i) => i.userId === currentUser.id && i.status === "pending")
+      .map((i) => ({ collection: c, invitation: i }))
   );
   const activityItems = [...activity].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
 
   const accept = (collectionId: string, invitationId: string) => {
-    const col = collections.find((c) => c.id === collectionId);
+    const col = collectionsById[collectionId];
     if (!col) return;
     updateCollection(collectionId, {
       invitations: col.invitations.filter((i) => i.id !== invitationId),
@@ -30,7 +44,7 @@ export default function NotificationsPage() {
     toast(`You joined ${col.name}.`);
   };
   const decline = (collectionId: string, invitationId: string) => {
-    const col = collections.find((c) => c.id === collectionId);
+    const col = collectionsById[collectionId];
     if (!col) return;
     updateCollection(collectionId, { invitations: col.invitations.filter((i) => i.id !== invitationId) });
     toast("Invitation declined.");
@@ -84,7 +98,7 @@ export default function NotificationsPage() {
                   <li key={invitation.id} className="flex flex-col gap-3 rounded-3xl border border-line bg-surface p-4 shadow-soft sm:flex-row sm:items-center">
                     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/15 text-primary"><UserPlus className="h-5 w-5" /></span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm text-ink"><span className="font-semibold">{users.find((u) => u.id === invitation.invitedBy)?.name ?? "Someone"}</span> invited you to <span className="font-semibold">{collection.name}</span>.</p>
+                      <p className="text-sm text-ink"><span className="font-semibold">{usersById[invitation.invitedBy]?.name ?? "Someone"}</span> invited you to <span className="font-semibold">{collection.name}</span>.</p>
                       <p className="text-xs text-ink-soft">{formatDate(invitation.invitedAt)}</p>
                     </div>
                     <div className="flex gap-2">
@@ -102,8 +116,8 @@ export default function NotificationsPage() {
               <h2 className="mb-2 font-serif text-lg font-semibold text-ink">Recent activity</h2>
               <ul className="space-y-2">
                 {activityItems.map((a) => {
-                  const actor = users.find((u) => u.id === a.userId);
-                  const coll = a.collectionId ? collections.find((c) => c.id === a.collectionId) : null;
+                  const actor = usersById[a.userId];
+                  const coll = a.collectionId ? collectionsById[a.collectionId] : null;
                   return (
                     <li key={a.id} className="flex items-start gap-3 rounded-2xl border border-line bg-surface p-3.5">
                       <Avatar user={actor} size={34} />

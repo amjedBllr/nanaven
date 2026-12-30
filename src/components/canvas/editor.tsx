@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Konva from "konva";
 import { Stage, Layer, Rect, Image as KImage, Text as KText, Line, Shape as KShape, Transformer } from "react-konva";
@@ -27,7 +27,15 @@ import {
 } from "lucide-react";
 import type { CanvasDrawingElement, CanvasElement, CanvasProject, CanvasShapeElement } from "@/lib/types";
 import { stickerMap } from "@/lib/canvas-stickers";
-import { useApp } from "@/lib/store";
+import {
+  selectCanvasById,
+  selectCurrentUser,
+  selectHydrated,
+  selectStorageError,
+  useAppActions,
+  useAppSelector,
+  useAppStore,
+} from "@/lib/store";
 import { cn, compressImage, downloadDataUrl, imageDims, isValidImage, uid } from "@/lib/utils";
 import { CanvasBackgroundDialog } from "@/components/canvas-dialogs";
 import { Button, ConfirmDialog, EmptyState, Tooltip } from "@/components/ui";
@@ -150,7 +158,7 @@ const SHARED = (el: CanvasElement) => ({
   opacity: el.opacity,
 });
 
-function ImageNode({ el, draggable, listening, onSelect, onDragEnd, onTransformEnd }: NodeProps) {
+const ImageNode = memo(function ImageNode({ el, draggable, listening, onSelect, onDragEnd, onTransformEnd }: NodeProps) {
   const img = useHtmlImage(el.type === "image" ? el.src : null);
   if (el.type !== "image") return null;
   const s = SHARED(el);
@@ -170,9 +178,9 @@ function ImageNode({ el, draggable, listening, onSelect, onDragEnd, onTransformE
       onTransformEnd={(e) => onTransformEnd(e, el)}
     />
   );
-}
+});
 
-function TextNode({ el, draggable, listening, onSelect, onDragEnd, onTransformEnd }: NodeProps) {
+const TextNode = memo(function TextNode({ el, draggable, listening, onSelect, onDragEnd, onTransformEnd }: NodeProps) {
   if (el.type !== "text") return null;
   const s = SHARED(el);
   return (
@@ -197,9 +205,9 @@ function TextNode({ el, draggable, listening, onSelect, onDragEnd, onTransformEn
       onTransformEnd={(e) => onTransformEnd(e, el)}
     />
   );
-}
+});
 
-function DrawingNode({ el, draggable, listening, onSelect, onDragEnd, onTransformEnd, onErase }: NodeProps) {
+const DrawingNode = memo(function DrawingNode({ el, draggable, listening, onSelect, onDragEnd, onTransformEnd, onErase }: NodeProps) {
   if (el.type !== "drawing") return null;
   const s = SHARED(el);
   return (
@@ -221,9 +229,9 @@ function DrawingNode({ el, draggable, listening, onSelect, onDragEnd, onTransfor
       onTransformEnd={(e) => onTransformEnd(e, el)}
     />
   );
-}
+});
 
-function ShapeNode({ el, draggable, listening, onSelect, onDragEnd, onTransformEnd }: NodeProps) {
+const ShapeNode = memo(function ShapeNode({ el, draggable, listening, onSelect, onDragEnd, onTransformEnd }: NodeProps) {
   if (el.type !== "shape") return null;
   const s = SHARED(el);
   return (
@@ -266,9 +274,9 @@ function ShapeNode({ el, draggable, listening, onSelect, onDragEnd, onTransformE
       }}
     />
   );
-}
+});
 
-function StickerNode({ el, draggable, listening, onSelect, onDragEnd, onTransformEnd }: NodeProps) {
+const StickerNode = memo(function StickerNode({ el, draggable, listening, onSelect, onDragEnd, onTransformEnd }: NodeProps) {
   if (el.type !== "sticker") return null;
   const s = SHARED(el);
   const def = stickerMap[el.sticker] ?? stickerMap.star;
@@ -316,13 +324,17 @@ function StickerNode({ el, draggable, listening, onSelect, onDragEnd, onTransfor
       }}
     />
   );
-}
+});
 
 /* -------------------------------- Editor -------------------------------- */
 export default function CanvasEditor({ projectId }: { projectId: string }) {
   const router = useRouter();
-  const { hydrated, canvases, updateCanvas, currentUser, toast } = useApp();
-  const project = canvases.find((c) => c.id === projectId);
+  const hydrated = useAppSelector(selectHydrated);
+  const project = useAppSelector((s) => selectCanvasById(s, projectId));
+  const currentUser = useAppSelector(selectCurrentUser);
+  const storageError = useAppSelector(selectStorageError);
+  const { updateCanvas, toast } = useAppActions();
+  const store = useAppStore();
 
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
@@ -368,7 +380,7 @@ export default function CanvasEditor({ projectId }: { projectId: string }) {
   // load the saved canvas once hydration is done (or when the project id changes)
   useEffect(() => {
     if (!hydrated) return;
-    const p = canvases.find((c) => c.id === projectId);
+    const p = selectCanvasById(store.getState(), projectId);
     if (!p) return;
     setElements(p.elements);
     elementsRef.current = p.elements;
@@ -761,9 +773,54 @@ export default function CanvasEditor({ projectId }: { projectId: string }) {
   };
 
   /* ------------------------------ stage pointer ------------------------------ */
+  // The live stroke preview is drawn on its own Konva layer, outside the React
+  // tree. Pointer moves only touch that Konva node (batched with
+  // requestAnimationFrame), so the editor and all canvas nodes do not re-render
+  // while the user draws.
   const draftRef = useRef<number[]>([]);
   const drawingRef = useRef(false);
-  const [draft, setDraft] = useState<number[]>([]);
+  const draftRafRef = useRef<number | null>(null);
+  const previewLayerRef = useRef<Konva.Layer | null>(null);
+  const previewLineRef = useRef<Konva.Line | null>(null);
+
+  const stageMounted = hydrated && Boolean(project) && size.w > 0 && size.h > 0;
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !stageMounted) return;
+    const layer = new Konva.Layer({ listening: false });
+    const line = new Konva.Line({
+      points: [],
+      stroke: toolState.strokeColor,
+      strokeWidth: toolState.strokeWidth,
+      opacity: toolState.strokeOpacity,
+      lineCap: "round",
+      lineJoin: "round",
+      listening: false,
+    });
+    layer.add(line);
+    stage.add(layer);
+    previewLayerRef.current = layer;
+    previewLineRef.current = line;
+    return () => {
+      if (draftRafRef.current !== null) cancelAnimationFrame(draftRafRef.current);
+      draftRafRef.current = null;
+      previewLineRef.current = null;
+      previewLayerRef.current = null;
+      layer.destroy();
+    };
+    // Recreate the preview layer only when the stage itself is (re)mounted.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stageMounted, projectId]);
+
+  // Keep the preview line style in sync with the brush settings between strokes.
+  useEffect(() => {
+    const line = previewLineRef.current;
+    if (!line || drawingRef.current) return;
+    line.stroke(toolState.strokeColor);
+    line.strokeWidth(toolState.strokeWidth);
+    line.opacity(toolState.strokeOpacity);
+    previewLayerRef.current?.batchDraw();
+  }, [toolState.strokeColor, toolState.strokeWidth, toolState.strokeOpacity]);
 
   const onBackgroundDown = (e: AnyEvent) => {
     if (tool === "select" && !spaceDown) {
@@ -799,8 +856,26 @@ export default function CanvasEditor({ projectId }: { projectId: string }) {
       const p = contentPointer();
       drawingRef.current = true;
       draftRef.current = [p.x, p.y];
-      setDraft([p.x, p.y]);
+      const line = previewLineRef.current;
+      if (line) {
+        line.stroke(toolState.strokeColor);
+        line.strokeWidth(toolState.strokeWidth);
+        line.opacity(toolState.strokeOpacity);
+        line.points(draftRef.current);
+        previewLayerRef.current?.batchDraw();
+      }
     }
+  };
+
+  const schedulePreviewDraw = () => {
+    if (draftRafRef.current !== null) return;
+    draftRafRef.current = requestAnimationFrame(() => {
+      draftRafRef.current = null;
+      const line = previewLineRef.current;
+      if (!line) return;
+      line.points(draftRef.current);
+      previewLayerRef.current?.batchDraw();
+    });
   };
 
   const onStageMove = () => {
@@ -811,7 +886,17 @@ export default function CanvasEditor({ projectId }: { projectId: string }) {
     const ly = pts[pts.length - 1];
     if (Math.hypot(p.x - lx, p.y - ly) < 1.5) return;
     pts.push(p.x, p.y);
-    setDraft([...pts]);
+    schedulePreviewDraw();
+  };
+
+  const clearPreview = () => {
+    if (draftRafRef.current !== null) {
+      cancelAnimationFrame(draftRafRef.current);
+      draftRafRef.current = null;
+    }
+    const line = previewLineRef.current;
+    if (line) line.points([]);
+    previewLayerRef.current?.batchDraw();
   };
 
   const finishStroke = () => {
@@ -819,7 +904,7 @@ export default function CanvasEditor({ projectId }: { projectId: string }) {
     drawingRef.current = false;
     const pts = draftRef.current;
     draftRef.current = [];
-    setDraft([]);
+    clearPreview();
     if (pts.length < 2) return;
     if (pts.length === 2) pts.push(pts[0] + 0.5, pts[1] + 0.5);
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -1037,7 +1122,13 @@ export default function CanvasEditor({ projectId }: { projectId: string }) {
   };
 
   const showMobileSheet = !sheetDismissed && (selected !== null || (tool !== "select" && tool !== "pan"));
-  const saveLabel = saveState === "saved" ? "Saved" : saveState === "saving" ? "Saving…" : "Unsaved changes";
+  const saveLabel = storageError
+    ? "Not saved"
+    : saveState === "saved"
+    ? "Saved"
+    : saveState === "saving"
+    ? "Saving…"
+    : "Unsaved changes";
 
   const tools: Array<{ id: Tool; label: string; icon: React.ReactNode }> = [
     { id: "select", label: "Select & move", icon: <SquareDashedMousePointer /> },
@@ -1078,8 +1169,8 @@ export default function CanvasEditor({ projectId }: { projectId: string }) {
             maxLength={60}
             className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1.5 py-1 font-serif text-base font-semibold text-ink outline-none transition-colors hover:border-line focus:border-line focus:bg-bg-soft/60 sm:text-lg"
           />
-          <span className={cn("hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium sm:inline-flex", saveState === "saved" ? "text-ink-soft" : "bg-primary/10 text-primary")} role="status" aria-live="polite">
-            {saveState === "saved" ? <Check className="h-3.5 w-3.5" /> : saveState === "saving" ? <Loader2 className="h-3.5 w-3.5 nv-spin" /> : <CloudUpload className="h-3.5 w-3.5" />}
+          <span className={cn("hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium sm:inline-flex", storageError ? "bg-danger/10 text-danger" : saveState === "saved" ? "text-ink-soft" : "bg-primary/10 text-primary")} role="status" aria-live="polite">
+            {storageError ? <CloudUpload className="h-3.5 w-3.5" /> : saveState === "saved" ? <Check className="h-3.5 w-3.5" /> : saveState === "saving" ? <Loader2 className="h-3.5 w-3.5 nv-spin" /> : <CloudUpload className="h-3.5 w-3.5" />}
             {saveLabel}
           </span>
         </div>
@@ -1173,10 +1264,6 @@ export default function CanvasEditor({ projectId }: { projectId: string }) {
                   return <StickerNode key={el.id} {...props} />;
                 })}
 
-                {draft.length >= 2 ? (
-                  <Line points={draft} stroke={toolState.strokeColor} strokeWidth={toolState.strokeWidth} opacity={toolState.strokeOpacity} lineCap="round" lineJoin="round" listening={false} />
-                ) : null}
-
                 <Rect
                   name="frame-outline"
                   x={0}
@@ -1234,9 +1321,9 @@ export default function CanvasEditor({ projectId }: { projectId: string }) {
 
           {/* Mobile: floating zoom + save indicator */}
           <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2 lg:hidden">
-            <span className={cn("inline-flex items-center gap-1 rounded-full border border-line bg-surface/95 px-2.5 py-1 text-[11px] font-medium shadow-soft backdrop-blur", saveState === "saved" ? "text-ink-soft" : "text-primary")}>
-              {saveState === "saved" ? <Check className="h-3 w-3" /> : saveState === "saving" ? <Loader2 className="h-3 w-3 nv-spin" /> : <CloudUpload className="h-3 w-3" />}
-              {saveState === "saved" ? "Saved" : saveState === "saving" ? "Saving…" : "Unsaved"}
+            <span className={cn("inline-flex items-center gap-1 rounded-full border border-line bg-surface/95 px-2.5 py-1 text-[11px] font-medium shadow-soft backdrop-blur", storageError ? "text-danger" : saveState === "saved" ? "text-ink-soft" : "text-primary")}>
+              {storageError ? <CloudUpload className="h-3 w-3" /> : saveState === "saved" ? <Check className="h-3 w-3" /> : saveState === "saving" ? <Loader2 className="h-3 w-3 nv-spin" /> : <CloudUpload className="h-3 w-3" />}
+              {storageError ? "Not saved" : saveState === "saved" ? "Saved" : saveState === "saving" ? "Saving…" : "Unsaved"}
             </span>
           </div>
           <div className="absolute right-3 top-3 flex items-center gap-1 rounded-full border border-line bg-surface/95 p-1 shadow-soft backdrop-blur lg:hidden">

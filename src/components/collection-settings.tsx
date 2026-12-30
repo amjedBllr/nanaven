@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Archive,
   ArchiveRestore,
@@ -15,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import type { Collection, CollectionAppearance, CollectionPermissions } from "@/lib/types";
-import { useApp } from "@/lib/store";
+import { selectCurrentUser, selectUsers, useAppActions, useAppSelector } from "@/lib/store";
 import { cn, compressImage, formatDate, isValidImage } from "@/lib/utils";
 import { Avatar } from "./avatar";
 import { Button, ColorField, ConfirmDialog, Dialog, Field, Input, Segmented, Select, Slider, Switch, Textarea } from "./ui";
@@ -40,9 +41,10 @@ export function CollectionSettingsDialog({
   onClose: () => void;
   initialTab?: Tab;
 }) {
+  const router = useRouter();
+  const users = useAppSelector(selectUsers);
+  const currentUser = useAppSelector(selectCurrentUser);
   const {
-    users,
-    currentUser,
     updateCollection,
     updateCollectionAppearance,
     updateCollectionPermissions,
@@ -52,9 +54,8 @@ export function CollectionSettingsDialog({
     cancelInvitation,
     removeCollaborator,
     updateMemberRole,
-    touchCollection,
     toast,
-  } = useApp();
+  } = useAppActions();
   const [tab, setTab] = useState<Tab>(initialTab);
   const isOwner = collection.ownerId === currentUser.id;
 
@@ -550,9 +551,7 @@ export function CollectionSettingsDialog({
           toast("Collection deleted.");
           setDeleteOpen(false);
           onClose();
-          if (typeof window !== "undefined") {
-            window.location.href = "/collections";
-          }
+          router.push("/collections");
         }}
       />
     </>
