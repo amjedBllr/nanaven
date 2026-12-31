@@ -1,19 +1,14 @@
-"use client";
+import { redirect } from "next/navigation";
+import CanvasEditorPage from "@/features/canvas/components/canvas-editor-page";
+import { Toaster } from "@/app/(app)/_components/toaster";
+import { getSessionUserId } from "@/server/lib/session";
 
-import dynamic from "next/dynamic";
-import { useParams } from "next/navigation";
-import { Loader2 } from "lucide-react";
-
-const CanvasEditor = dynamic(() => import("@/components/canvas/editor"), {
-  ssr: false,
-  loading: () => (
-    <div className="grid h-dvh place-items-center bg-bg-soft">
-      <Loader2 className="h-6 w-6 nv-spin text-primary" />
-    </div>
-  ),
-});
-
-export default function CanvasEditorPage() {
-  const params = useParams<{ id: string }>();
-  return <CanvasEditor projectId={String(params?.id ?? "")} />;
+export default async function Page() {
+  if (!(await getSessionUserId())) redirect("/login");
+  return (
+    <>
+      <CanvasEditorPage />
+      <Toaster />
+    </>
+  );
 }

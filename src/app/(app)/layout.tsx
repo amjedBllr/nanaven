@@ -1,9 +1,13 @@
-import { Sidebar, MobileNav } from "@/components/shell";
-import { Toaster } from "@/components/toaster";
-import { FeedbackButton } from "@/components/feedback";
-import { StorageNotice } from "@/components/storage-notice";
+import { redirect } from "next/navigation";
+import { Sidebar, MobileNav } from "./_components/app-shell";
+import { Toaster } from "./_components/toaster";
+import { FeedbackButton } from "@/features/feedback/components/feedback-button";
+import { StorageNotice } from "./_components/storage-notice";
+import { getSessionUserId } from "@/server/lib/session";
 
-export default function AppLayout({ children }: { children: React.ReactNode }) {
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  if (!(await getSessionUserId())) redirect("/login");
+
   return (
     <div className="min-h-dvh bg-bg">
       <Sidebar />

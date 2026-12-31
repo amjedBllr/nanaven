@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
-import { makeStore } from "@/lib/store";
-import { Dialog, ConfirmDialog } from "@/components/ui";
-import { FeedbackButton } from "@/components/feedback";
+import { makeStore } from "@/store";
+import { Dialog, ConfirmDialog } from "@/shared/ui";
+import { FeedbackButton } from "@/features/feedback/components/feedback-button";
 
 /** Type text slowly, one character at a time, with pauses longer than the dialog focus timer. */
 async function typeSlowly(user: ReturnType<typeof userEvent.setup>, element: HTMLElement, text: string) {

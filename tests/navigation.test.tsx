@@ -5,14 +5,23 @@ import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 
 const push = vi.fn();
+vi.mock("@/shared/lib/api", () => ({
+  apiGet: vi.fn(async () => []),
+  apiPost: vi.fn(async () => ({})),
+  apiPatch: vi.fn(async () => ({})),
+  apiDelete: vi.fn(async () => ({ deleted: true })),
+  apiUpload: vi.fn(async () => ({})),
+  apiErrorMessage: (_error: unknown, fallback = "Something went wrong.") => fallback,
+  apiStatus: () => undefined,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
   usePathname: () => "/collections/c_slow",
   useSearchParams: () => new URLSearchParams(),
 }));
 
-import { makeStore } from "@/lib/store";
-import { CollectionSettingsDialog } from "@/components/collection-settings";
+import { makeStore } from "@/store";
+import { CollectionSettingsDialog } from "@/features/collections/components/collection-settings";
 
 describe("client-side navigation after deleting a collection", () => {
   beforeEach(() => {

@@ -1,17 +1,23 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  LEGACY_KEYS,
   STORAGE_ERRORS,
-  V2_KEYS,
   createIndexedDbBackend,
-  loadAllDomains,
   loadDomain,
   saveDomain,
-  subscribePersistence,
+  type DomainKeys,
   type KeyValueStore,
   type KVBackend,
-} from "@/lib/persistence";
-import { makeStore, picturesActions, spaceThemeActions } from "@/lib/store";
+} from "@/shared/lib/storage";
+import { loadAllDomains, persistenceDescriptors, subscribePersistence } from "@/store/persistence";
+import { makeStore } from "@/store";
+import { picturesActions } from "@/features/pictures";
+import { spaceThemeActions } from "@/features/appearance";
+
+const keysOf = (domain: string): DomainKeys => {
+  const found = persistenceDescriptors.find((d) => d.keys.domain === domain);
+  if (!found) throw new Error(`no descriptor for ${domain}`);
+  return found.keys;
+};
 
 function memoryLS(): KeyValueStore & { data: Map<string, string>; writes: string[] } {
   const data = new Map<string, string>();
@@ -51,21 +57,24 @@ describe("non-destructive migration from nanaven:v1:* localStorage", () => {
   it("copies legacy large data to IndexedDB, keeps the legacy key, and reads it back from IndexedDB", async () => {
     const ls = memoryLS();
     const backend = memoryBackend();
+    const picturesKeys = keysOf("pictures");
+    expect(picturesKeys.legacyKey).toBe("nanaven:v1:pictures");
+    expect(picturesKeys.v2Key).toBe("nanaven:v2:pictures");
     const legacy = [
       { id: "p_legacy", collectionId: "c_slow", url: "data:image/jpeg;base64,AAAA", uploaderId: "u_nana", caption: "Old saved photo", description: "", createdAt: "2025-01-01T00:00:00.000Z", width: 10, height: 10 },
     ];
-    ls.data.set(LEGACY_KEYS.pictures, JSON.stringify(legacy));
+    ls.data.set(picturesKeys.legacyKey, JSON.stringify(legacy));
 
-    const first = await loadDomain("pictures", backend, ls);
+    const first = await loadDomain(picturesKeys, backend, ls);
     expect(first.source).toBe("localStorage");
     expect(first.migrated).toBe(true);
     expect((first.value as typeof legacy)[0].caption).toBe("Old saved photo");
     // Old data is still readable in localStorage.
-    expect(ls.data.get(LEGACY_KEYS.pictures)).toContain("Old saved photo");
+    expect(ls.data.get(picturesKeys.legacyKey)).toContain("Old saved photo");
     // New copy lives in IndexedDB.
-    expect(backend.data.get(V2_KEYS.pictures as string)).toContain("Old saved photo");
+    expect(backend.data.get(picturesKeys.v2Key as string)).toContain("Old saved photo");
 
-    const second = await loadDomain("pictures", backend, ls);
+    const second = await loadDomain(picturesKeys, backend, ls);
     expect(second.source).toBe("indexeddb");
     expect((second.value as typeof legacy)[0].caption).toBe("Old saved photo");
   });
@@ -81,26 +90,28 @@ describe("non-destructive migration from nanaven:v1:* localStorage", () => {
       },
       remove: async () => {},
     };
+    const collectionKeys = keysOf("collections");
     const legacy = [{ id: "c_old", name: "Old collection" }];
-    ls.data.set(LEGACY_KEYS.collections, JSON.stringify(legacy));
+    ls.data.set(collectionKeys.legacyKey, JSON.stringify(legacy));
 
-    const res = await loadDomain("collections", failing, ls);
+    const res = await loadDomain(collectionKeys, failing, ls);
     expect(res.source).toBe("localStorage");
     expect(res.migrated).toBe(false);
     expect(res.value).toEqual(legacy);
     expect(res.error).toBeTruthy();
-    expect(ls.data.get(LEGACY_KEYS.collections)).toContain("Old collection");
+    expect(ls.data.get(collectionKeys.legacyKey)).toContain("Old collection");
   });
 
   it("loads all domains and reports errors without dropping data", async () => {
     const ls = memoryLS();
     const backend = memoryBackend();
-    ls.data.set(LEGACY_KEYS.theme, JSON.stringify({ mode: "dark", preset: "parchment" }));
-    ls.data.set(LEGACY_KEYS.profile, JSON.stringify({ name: "Old Nana" }));
+    ls.data.set("nanaven:v1:space-theme", JSON.stringify({ mode: "dark", preset: "parchment" }));
+    ls.data.set("nanaven:v1:profile", JSON.stringify({ name: "Old Nana" }));
     const all = await loadAllDomains(backend, ls);
-    expect(all.theme?.mode).toBe("dark");
-    expect(all.profile?.name).toBe("Old Nana");
+    expect(all.loaded.theme.value).toMatchObject({ mode: "dark" });
+    expect(all.loaded.profile.value).toMatchObject({ name: "Old Nana" });
     expect(all.errors).toEqual([]);
+    expect(all.actions.length).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -126,8 +137,8 @@ describe("per-domain persistence and failure surfacing", () => {
     store.dispatch(picturesActions.addPicture(pic));
     await new Promise((r) => setTimeout(r, 30));
 
-    expect(backend.writes).toEqual([V2_KEYS.pictures]);
-    expect(backend.data.get(V2_KEYS.pictures as string)).toContain("p_new");
+    expect(backend.writes).toEqual(["nanaven:v2:pictures"]);
+    expect(backend.data.get("nanaven:v2:pictures") as string).toContain("p_new");
     // No other bucket was rewritten.
     expect(ls.writes).toEqual([]);
     stop();
@@ -140,9 +151,9 @@ describe("per-domain persistence and failure surfacing", () => {
     const stop = subscribePersistence(store, { backend, ls, delayMs: 0 });
     store.dispatch(spaceThemeActions.setThemeMode("dark"));
     await new Promise((r) => setTimeout(r, 30));
-    expect(ls.writes).toEqual([LEGACY_KEYS.theme]);
+    expect(ls.writes).toEqual(["nanaven:v1:space-theme"]);
     expect(backend.writes).toEqual([]);
-    expect(ls.data.get(LEGACY_KEYS.theme)).toContain("dark");
+    expect(ls.data.get("nanaven:v1:space-theme")).toContain("dark");
     stop();
   });
 
@@ -152,7 +163,7 @@ describe("per-domain persistence and failure surfacing", () => {
       ls.writes.push(k);
       const err = new Error("quota");
       err.name = "QuotaExceededError";
-      if (k === LEGACY_KEYS.theme) throw err;
+      if (k === "nanaven:v1:space-theme") throw err;
       ls.data.set(k, v);
     };
     const backend = memoryBackend();
@@ -162,7 +173,7 @@ describe("per-domain persistence and failure surfacing", () => {
     store.dispatch(spaceThemeActions.setThemeMode("dark"));
     await new Promise((r) => setTimeout(r, 30));
     expect(onError).toHaveBeenCalledWith(STORAGE_ERRORS.quota);
-    expect(ls.data.has(LEGACY_KEYS.theme)).toBe(false);
+    expect(ls.data.has("nanaven:v1:space-theme")).toBe(false);
     stop();
   });
 
@@ -173,7 +184,7 @@ describe("per-domain persistence and failure surfacing", () => {
       err.name = "QuotaExceededError";
       throw err;
     };
-    const res = await saveDomain("feedback", "[]", null, ls);
+    const res = await saveDomain(keysOf("feedback"), "[]", null, ls);
     expect(res.ok).toBe(false);
     expect(res.error).toBe(STORAGE_ERRORS.quota);
   });

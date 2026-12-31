@@ -1,15 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { makeStore } from "@/store";
+import { picturesActions, selectPictureCountByCollection, selectRecentPictures, type Picture } from "@/features/pictures";
 import {
-  makeStore,
-  addPictureThunk,
-  removePictureThunk,
+  collectionsActions,
   selectCollectionById,
-  selectPictureCountByCollection,
-  selectProfileStats,
-  selectRecentPictures,
   selectUploadableCollections,
-  deleteCollectionThunk,
-} from "@/lib/store";
+} from "@/features/collections";
+import { selectProfileStats } from "@/features/profile";
 
 describe("normalized selectors and picture counts", () => {
   it("keeps countByCollection in sync when pictures are added and removed", () => {
@@ -17,14 +14,25 @@ describe("normalized selectors and picture counts", () => {
     const before = selectPictureCountByCollection(store.getState());
     const start = before["c_slow"] ?? 0;
 
-    const pic = store.dispatch(
-      addPictureThunk("c_slow", { url: "data:image/jpeg;base64,AAAA", caption: "New" })
-    );
+    const pic: Picture = {
+      id: "p_test",
+      collectionId: "c_slow",
+      url: "data:image/jpeg;base64,AAAA",
+      uploaderId: "u_nana",
+      caption: "New",
+      description: "",
+      createdAt: new Date().toISOString(),
+      width: 900,
+      height: 700,
+    };
+    store.dispatch(picturesActions.addPicture(pic));
+    store.dispatch(collectionsActions.addPictureToCollection({ collectionId: "c_slow", pictureId: pic.id, at: pic.createdAt }));
     expect(selectPictureCountByCollection(store.getState())["c_slow"]).toBe(start + 1);
     const col = selectCollectionById(store.getState(), "c_slow");
     expect(col?.pictureIds[0]).toBe(pic.id);
 
-    store.dispatch(removePictureThunk(pic.id));
+    store.dispatch(picturesActions.removePicture(pic.id));
+    store.dispatch(collectionsActions.removePictureFromCollections(pic.id));
     expect(selectPictureCountByCollection(store.getState())["c_slow"]).toBe(start);
     expect(selectCollectionById(store.getState(), "c_slow")?.pictureIds).not.toContain(pic.id);
   });
@@ -50,11 +58,12 @@ describe("normalized selectors and picture counts", () => {
     expect(uploadable.every((c) => !c.archived)).toBe(true);
   });
 
-  it("deleting a collection also removes its pictures", () => {
+  it("removing a collection also removes its pictures", () => {
     const store = makeStore();
     const countBefore = selectPictureCountByCollection(store.getState())["c_slow"] ?? 0;
     expect(countBefore).toBeGreaterThan(0);
-    store.dispatch(deleteCollectionThunk("c_slow"));
+    store.dispatch(collectionsActions.removeCollection("c_slow"));
+    store.dispatch(picturesActions.removePicturesOfCollection("c_slow"));
     expect(selectCollectionById(store.getState(), "c_slow")).toBeUndefined();
     expect(selectPictureCountByCollection(store.getState())["c_slow"]).toBeUndefined();
   });

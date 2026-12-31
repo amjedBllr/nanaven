@@ -49,19 +49,15 @@ body {
   border-radius: 8px;
 }
 
-/* soft scrollbars */
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+/* hidden scrollbars everywhere (desktop and mobile) */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
-::-webkit-scrollbar-thumb {
-  background: rgb(var(--line));
-  border-radius: 999px;
-  border: 3px solid transparent;
-  background-clip: content-box;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .nv-paper {

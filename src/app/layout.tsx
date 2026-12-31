@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Nunito_Sans, Fraunces, Caveat } from "next/font/google";
 import "./globals.css";
-import { StoreProvider } from "@/lib/store/provider";
+import { StoreProvider } from "@/store/provider";
 
 const nunito = Nunito_Sans({ subsets: ["latin"], variable: "--font-nunito", display: "swap" });
 const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", display: "swap" });
