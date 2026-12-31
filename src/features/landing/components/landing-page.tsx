@@ -55,9 +55,9 @@ const steps = [
 ];
 
 const primaryButton =
-  "inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-ink shadow-lift transition-all hover:brightness-105 active:scale-[0.97] sm:w-auto";
+  "inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-primary px-5 text-sm font-semibold text-primary-ink shadow-lift transition-all hover:brightness-105 active:scale-[0.97] sm:h-12 sm:px-6";
 const secondaryButton =
-  "inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-line bg-surface px-6 text-sm font-semibold text-ink shadow-soft transition-colors hover:bg-hover active:scale-[0.97] sm:w-auto";
+  "inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-line bg-surface px-5 text-sm font-semibold text-ink shadow-soft transition-colors hover:bg-hover active:scale-[0.97] sm:h-12 sm:px-6";
 
 export function LandingPage() {
   return (
@@ -76,16 +76,16 @@ export function LandingPage() {
             <span className="mt-1 hidden text-[11px] text-ink-soft sm:block">a little place to keep things</span>
           </span>
         </Link>
-        <nav className="flex shrink-0 items-center gap-1.5 sm:gap-2" aria-label="Account">
+        <nav className="flex shrink-0 items-center gap-1 sm:gap-2" aria-label="Account">
           <Link
             href="/login"
-            className="inline-flex h-10 items-center rounded-full px-3 text-sm font-semibold text-ink-soft transition-colors hover:bg-hover hover:text-ink sm:px-4"
+            className="inline-flex h-9 items-center whitespace-nowrap rounded-full px-2.5 text-[13px] font-semibold text-ink-soft transition-colors hover:bg-hover hover:text-ink sm:h-10 sm:px-4 sm:text-sm"
           >
             Sign in
           </Link>
           <Link
             href="/signup"
-            className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-4 text-sm font-semibold text-primary-ink shadow-soft transition-all hover:brightness-105 active:scale-[0.97]"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-3.5 text-[13px] font-semibold text-primary-ink shadow-soft transition-all hover:brightness-105 active:scale-[0.97] sm:h-10 sm:px-4 sm:text-sm"
           >
             <span className="sm:hidden">Sign up</span>
             <span className="hidden sm:inline">Create your place</span>
@@ -110,7 +110,7 @@ export function LandingPage() {
               Nanaven is a cozy private scrapbook for your pictures, ideas and shared moments. Gather them
               into warm collections, arrange them on a canvas, and invite the people who belong in them.
             </p>
-            <div className="mt-6 flex flex-col gap-3 sm:mt-7 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="mt-6 flex flex-wrap items-center gap-2.5 sm:mt-7 sm:gap-3">
               <Link href="/signup" className={primaryButton}>
                 Make your little place
                 <ArrowRight className="h-4 w-4 shrink-0" />
@@ -119,13 +119,6 @@ export function LandingPage() {
                 I already have one
               </Link>
             </div>
-            <ul className="mt-5 flex flex-col gap-1.5 text-xs text-ink-soft sm:mt-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3">
-              <li>Just a username and a password.</li>
-              <li className="hidden sm:block" aria-hidden>·</li>
-              <li>No email or phone number.</li>
-              <li className="hidden sm:block" aria-hidden>·</li>
-              <li>Free to start.</li>
-            </ul>
           </div>
 
           {/* Scrapbook preview built from the same shapes the app uses */}
@@ -263,7 +256,7 @@ export function LandingPage() {
             <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-ink-soft sm:text-base">
               Start with one collection, or a blank canvas. Add the rest as you go. It is yours, and it is quiet here.
             </p>
-            <div className="mx-auto mt-6 flex max-w-sm flex-col gap-3 sm:mt-7 sm:max-w-none sm:flex-row sm:flex-wrap sm:items-center sm:justify-center">
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5 sm:mt-7 sm:gap-3">
               <Link href="/signup" className={primaryButton}>
                 Create your account
                 <ArrowRight className="h-4 w-4 shrink-0" />
