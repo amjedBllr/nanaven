@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { selectCurrentUser } from "@/features/profile";
 import { useLogout } from "@/features/session";
-import { selectPendingInvitesCount } from "@/features/collections";
+import { selectUnreadNotificationsCount } from "@/features/notifications";
 import { useAppSelector } from "@/store";
 import { cn } from "@/shared/lib/utils";
 import { LogoMark } from "@/shared/ui/logo";
@@ -40,7 +40,7 @@ function isActive(pathname: string, href: string) {
 export function Sidebar() {
   const pathname = usePathname();
   const currentUser = useAppSelector(selectCurrentUser);
-  const pendingInvites = useAppSelector(selectPendingInvitesCount);
+  const unread = useAppSelector(selectUnreadNotificationsCount);
   const logoutUser = useLogout();
 
   return (
@@ -81,8 +81,8 @@ export function Sidebar() {
             >
               <Icon className={cn("h-[18px] w-[18px] transition-colors", active ? "text-primary" : "text-ink-soft group-hover:text-primary")} />
               <span className="flex-1">{item.label}</span>
-              {item.href === "/notifications" && pendingInvites > 0 ? (
-                <span className="grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-ink">{pendingInvites}</span>
+              {item.href === "/notifications" && unread > 0 ? (
+                <span className="grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-ink">{unread > 99 ? "99+" : unread}</span>
               ) : null}
             </Link>
           );

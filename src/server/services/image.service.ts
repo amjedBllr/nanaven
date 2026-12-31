@@ -10,6 +10,7 @@ import { CollectionModel } from "@/server/models/collection.model";
 import { ImageModel, type ImageRecord } from "@/server/models/image.model";
 import { canViewCollection, findCollectionDTO } from "./collection.service";
 import { toPictureDTO } from "./mappers";
+import { createNotification, displayNameOf } from "./notification.service";
 
 async function loadImage(id: string): Promise<{ doc: Doc<ImageRecord>; dto: Picture }> {
   if (!Types.ObjectId.isValid(id)) throw notFound("Picture not found.");
@@ -80,6 +81,26 @@ export async function uploadCollectionImage(
     { _id: collection.id },
     { $push: { pictureIds: { $each: [imageId], $position: 0 } }, $set: { updatedAt: now } }
   );
+
+  // Tell the other members of the collection about the new picture.
+  const others = collection.members.filter((m) => m.userId !== userId);
+  if (others.length) {
+    const actorName = await displayNameOf(userId);
+    await Promise.all(
+      others.map((member) =>
+        createNotification({
+          recipientId: member.userId,
+          type: "picture_added",
+          title: `${actorName} added a picture`,
+          body: `A new picture is now in “${collection.name}”.`,
+          actorId: userId,
+          collectionId: collection.id,
+          entityName: collection.name,
+          link: `/collections/${collection.id}?picture=${imageId}`,
+        })
+      )
+    );
+  }
 
   return toPictureDTO(doc.toObject() as Doc<ImageRecord>);
 }

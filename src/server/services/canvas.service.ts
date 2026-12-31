@@ -26,6 +26,12 @@ import {
 import { CanvasModel, type CanvasRecord } from "@/server/models/canvas.model";
 import { UserModel, type UserRecord } from "@/server/models/user.model";
 import { cloneDefaults, toCanvasDTO } from "./mappers";
+import {
+  createNotification,
+  deleteNotificationsFor,
+  displayNameOf,
+  resolveInvitationNotification,
+} from "./notification.service";
 
 const PRIVACY = ["private", "shared", "public"] as const;
 const MEMBER_ROLES = ["editor", "viewer"] as const;
@@ -202,6 +208,7 @@ export async function deleteCanvas(userId: string, id: string): Promise<void> {
   await connectDb();
   await requireCanvasOwner(id, userId);
   await CanvasModel.deleteOne({ _id: id });
+  await deleteNotificationsFor("canvasId", id);
 }
 
 /* ------------------------ invitations and members ------------------------ */
@@ -241,6 +248,20 @@ export async function inviteToCanvas(
     { returnDocument: "after" }
   ).lean<Doc<CanvasRecord>>();
   if (!updated) throw notFound("Canvas not found.");
+
+  const actorName = await displayNameOf(userId);
+  await createNotification({
+    recipientId: targetId,
+    type: "canvas_invitation",
+    title: `${actorName} invited you to a canvas`,
+    body: `Join “${updated.name}” as a collaborator. You can accept or decline below.`,
+    actorId: userId,
+    canvasId: id,
+    invitationId: invitation.id,
+    invitationStatus: "pending",
+    entityName: updated.name,
+    link: `/canvas/${id}`,
+  });
   return toCanvasDTO(updated);
 }
 
@@ -258,6 +279,7 @@ export async function cancelCanvasInvitation(
     { returnDocument: "after" }
   ).lean<Doc<CanvasRecord>>();
   if (!updated) throw notFound("Canvas not found.");
+  await resolveInvitationNotification(invitationId, "withdrawn");
   return toCanvasDTO(updated);
 }
 
@@ -289,6 +311,24 @@ export async function respondToCanvasInvitation(
     { returnDocument: "after" }
   ).lean<Doc<CanvasRecord>>();
   if (!updated) throw notFound("Canvas not found.");
+
+  await resolveInvitationNotification(invitationId, status);
+  if (invitation.invitedBy) {
+    const actorName = await displayNameOf(userId);
+    await createNotification({
+      recipientId: invitation.invitedBy,
+      type: status === "accepted" ? "invitation_accepted" : "invitation_declined",
+      title: status === "accepted" ? "Canvas invitation accepted" : "Canvas invitation declined",
+      body:
+        status === "accepted"
+          ? `${actorName} joined “${canvas.name}” as a collaborator.`
+          : `${actorName} declined your invitation to “${canvas.name}”.`,
+      actorId: userId,
+      canvasId: id,
+      entityName: canvas.name,
+      link: status === "accepted" ? `/canvas/${id}` : null,
+    });
+  }
   return toCanvasDTO(updated);
 }
 
@@ -312,6 +352,18 @@ export async function updateCanvasMemberRole(
     Doc<CanvasRecord>
   >();
   if (!updated) throw notFound("Canvas not found.");
+  const actorName = await displayNameOf(userId);
+  await createNotification({
+    recipientId: memberUserId,
+    type: "role_changed",
+    title: "Your role changed",
+    body: `${actorName} made you ${role === "editor" ? "an editor" : "a viewer"} in “${canvas.name}”.`,
+    actorId: userId,
+    canvasId: id,
+    entityName: canvas.name,
+    role,
+    link: `/canvas/${id}`,
+  });
   return toCanvasDTO(updated);
 }
 
@@ -329,5 +381,15 @@ export async function removeCanvasMember(
     { returnDocument: "after" }
   ).lean<Doc<CanvasRecord>>();
   if (!updated) throw notFound("Canvas not found.");
+  const actorName = await displayNameOf(userId);
+  await createNotification({
+    recipientId: memberUserId,
+    type: "member_removed",
+    title: "You were removed from a canvas",
+    body: `${actorName} removed you from “${canvas.name}”.`,
+    actorId: userId,
+    canvasId: id,
+    entityName: canvas.name,
+  });
   return toCanvasDTO(updated);
 }

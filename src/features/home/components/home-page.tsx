@@ -10,6 +10,7 @@ import {
   Image as ImageIcon,
   Images,
   Plus,
+  LogOut,
   Sparkles,
   UploadCloud,
   UserPlus,
@@ -17,7 +18,9 @@ import {
 } from "lucide-react";
 import { selectCurrentUser, selectProfileAppearance } from "@/features/profile";
 import { selectHydrated } from "@/store/app-slice";
-import { selectPendingInvitesCount, selectRecentCollections } from "@/features/collections";
+import { selectRecentCollections } from "@/features/collections";
+import { selectUnreadNotificationsCount } from "@/features/notifications";
+import { useLogout } from "@/features/session";
 import { selectRecentActivity } from "@/features/activity";
 import { selectRecentCanvases } from "@/features/canvas";
 import { selectRecentPictures } from "@/features/pictures";
@@ -69,7 +72,8 @@ function HomeContent() {
   const recentPictures = useAppSelector(selectRecentPictures);
   const recentCanvases = useAppSelector(selectRecentCanvases);
   const recentActivity = useAppSelector(selectRecentActivity);
-  const pendingInvites = useAppSelector(selectPendingInvitesCount);
+  const unread = useAppSelector(selectUnreadNotificationsCount);
+  const logoutUser = useLogout();
   const profileAppearance = useAppSelector(selectProfileAppearance);
   const usersById = useAppSelector((s) => s.users.byId);
   const collectionsById = useAppSelector((s) => s.collections.byId);
@@ -109,23 +113,35 @@ function HomeContent() {
       <section className="nv-anim-up relative overflow-hidden rounded-3xl border border-line bg-surface p-5 shadow-soft sm:p-7">
         <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-accent/20 blur-3xl" aria-hidden />
         <div className="pointer-events-none absolute -bottom-24 left-1/3 h-48 w-48 rounded-full bg-primary/10 blur-3xl" aria-hidden />
-        <div className="relative flex items-start justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <Avatar user={currentUser} size={58} ringId={profileAppearance.decorations.ringId} ringColor={profileAppearance.decorations.ringColor} decorations={{ ...profileAppearance.decorations, ringEnabled: false }} showEffects={false} />
+        <div className="relative flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-4">
+            {/* The avatar is hidden on phones so the greeting has room. */}
+            <div className="hidden sm:block">
+              <Avatar user={currentUser} size={58} ringId={profileAppearance.decorations.ringId} ringColor={profileAppearance.decorations.ringColor} decorations={{ ...profileAppearance.decorations, ringEnabled: false }} showEffects={false} />
+            </div>
             <div className="min-w-0">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</p>
               <h1 className="mt-1 font-serif text-2xl font-semibold leading-tight text-ink sm:text-3xl">{greeting}, {currentUser.name.split(" ")[0]}.</h1>
               <p className="mt-1 text-sm text-ink-soft">A little space for all the things worth keeping.</p>
             </div>
           </div>
-          <Link
-            href="/notifications"
-            aria-label={`Notifications${pendingInvites ? `, ${pendingInvites} pending` : ""}`}
-            className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-surface text-ink-soft shadow-soft transition-colors hover:text-primary"
-          >
-            <Bell className="h-[18px] w-[18px]" />
-            {pendingInvites > 0 ? <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-surface" /> : null}
-          </Link>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={logoutUser}
+              className="inline-flex h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-ink-soft shadow-soft transition-colors hover:bg-hover hover:text-danger lg:hidden"
+            >
+              <LogOut className="h-4 w-4" /> Sign out
+            </button>
+            <Link
+              href="/notifications"
+              aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}
+              className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-surface text-ink-soft shadow-soft transition-colors hover:text-primary"
+            >
+              <Bell className="h-[18px] w-[18px]" />
+              {unread > 0 ? <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-surface" /> : null}
+            </Link>
+          </div>
         </div>
 
         <div className="relative mt-5 flex flex-wrap gap-2">

@@ -6,6 +6,8 @@ import { collectionsActions, type Collection } from "@/features/collections";
 import { picturesActions, type Picture } from "@/features/pictures";
 import { canvasesActions, type CanvasProject } from "@/features/canvas";
 import { activityActions } from "@/features/activity";
+import { notificationsActions, type AppNotification } from "@/features/notifications";
+import { feedbackActions } from "@/features/feedback";
 import { appActions } from "./app-slice";
 import type { AppStore } from "./index";
 
@@ -28,12 +30,13 @@ export async function hydrateWorkspace(store: AppStore): Promise<"ok" | "unauthe
   const userId = me.user.id;
   store.dispatch(sessionActions.setSessionUserId(userId));
 
-  const [profile, space, collections, canvases, users] = await Promise.all([
+  const [profile, space, collections, canvases, users, notifications] = await Promise.all([
     apiGet<ProfileView>("/profiles/me"),
     apiGet<SpaceTheme>("/space"),
     apiGet<Collection[]>("/collections"),
     apiGet<CanvasProject[]>("/canvases"),
     apiGet<User[]>("/users"),
+    apiGet<AppNotification[]>("/notifications").catch(() => [] as AppNotification[]),
   ]);
 
   // Load the pictures of every visible collection (including shared ones).
@@ -55,6 +58,8 @@ export async function hydrateWorkspace(store: AppStore): Promise<"ok" | "unauthe
   store.dispatch(picturesActions.setPictures(pictures));
   store.dispatch(canvasesActions.setCanvases(canvases));
   store.dispatch(activityActions.setActivity([]));
+  store.dispatch(notificationsActions.setNotifications(notifications));
+  store.dispatch(feedbackActions.setFeedback([]));
   store.dispatch(appActions.setStorageError(null));
   return "ok";
 }

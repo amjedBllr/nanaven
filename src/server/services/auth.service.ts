@@ -10,6 +10,7 @@ import { ProfileModel, type ProfileRecord } from "@/server/models/profile.model"
 import { SpaceModel } from "@/server/models/space.model";
 import { UserModel, type UserRecord } from "@/server/models/user.model";
 import { cloneDefaults, toUserDTO } from "./mappers";
+import { createNotification } from "./notification.service";
 
 /** Create credentials, a profile, and a space for a new user. */
 export async function registerUser(input: {
@@ -58,6 +59,14 @@ export async function registerUser(input: {
     ...cloneDefaults(defaultSpaceTheme),
     createdAt: now,
     updatedAt: now,
+  });
+
+  await createNotification({
+    recipientId: userId,
+    type: "welcome",
+    title: `Welcome to Nanaven, ${displayName}`,
+    body: "Your little place is ready. Start a collection or a canvas whenever you like.",
+    link: "/home",
   });
 
   return toUserDTO(userDoc.toObject() as Doc<UserRecord>, profileDoc.toObject() as ProfileRecord);

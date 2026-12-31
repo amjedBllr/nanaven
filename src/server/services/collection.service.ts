@@ -27,6 +27,12 @@ import { CollectionModel, type CollectionRecord } from "@/server/models/collecti
 import { ImageModel, type ImageRecord } from "@/server/models/image.model";
 import { UserModel, type UserRecord } from "@/server/models/user.model";
 import { cloneDefaults, toCollectionDTO } from "./mappers";
+import {
+  createNotification,
+  deleteNotificationsFor,
+  displayNameOf,
+  resolveInvitationNotification,
+} from "./notification.service";
 
 const PRIVACY = ["private", "shared", "public"] as const;
 const MEMBER_ROLES = ["editor", "viewer"] as const;
@@ -221,6 +227,7 @@ export async function deleteCollection(userId: string, id: string): Promise<void
   await Promise.all(images.map((image) => destroyImage(image.publicId)));
   await ImageModel.deleteMany({ collectionId: id });
   await CollectionModel.deleteOne({ _id: id });
+  await deleteNotificationsFor("collectionId", id);
 }
 
 /* ------------------------ invitations and members ------------------------ */
@@ -258,6 +265,20 @@ export async function inviteToCollection(
     { returnDocument: "after" }
   ).lean<Doc<CollectionRecord>>();
   if (!updated) throw notFound("Collection not found.");
+
+  const actorName = await displayNameOf(userId);
+  await createNotification({
+    recipientId: targetId,
+    type: "collection_invitation",
+    title: `${actorName} invited you to a collection`,
+    body: `Join “${updated.name}” as a collaborator. You can accept or decline below.`,
+    actorId: userId,
+    collectionId: id,
+    invitationId: invitation.id,
+    invitationStatus: "pending",
+    entityName: updated.name,
+    link: `/collections/${id}`,
+  });
   return toCollectionDTO(updated);
 }
 
@@ -274,6 +295,7 @@ export async function cancelCollectionInvitation(
     { returnDocument: "after" }
   ).lean<Doc<CollectionRecord>>();
   if (!updated) throw notFound("Collection not found.");
+  await resolveInvitationNotification(invitationId, "withdrawn");
   return toCollectionDTO(updated);
 }
 
@@ -305,6 +327,24 @@ export async function respondToCollectionInvitation(
     { returnDocument: "after" }
   ).lean<Doc<CollectionRecord>>();
   if (!updated) throw notFound("Collection not found.");
+
+  await resolveInvitationNotification(invitationId, status);
+  if (invitation.invitedBy) {
+    const actorName = await displayNameOf(userId);
+    await createNotification({
+      recipientId: invitation.invitedBy,
+      type: status === "accepted" ? "invitation_accepted" : "invitation_declined",
+      title: status === "accepted" ? "Invitation accepted" : "Invitation declined",
+      body:
+        status === "accepted"
+          ? `${actorName} joined “${collection.name}” as a collaborator.`
+          : `${actorName} declined your invitation to “${collection.name}”.`,
+      actorId: userId,
+      collectionId: id,
+      entityName: collection.name,
+      link: status === "accepted" ? `/collections/${id}` : null,
+    });
+  }
   return toCollectionDTO(updated);
 }
 
@@ -327,6 +367,18 @@ export async function updateCollectionMemberRole(
     Doc<CollectionRecord>
   >();
   if (!updated) throw notFound("Collection not found.");
+  const actorName = await displayNameOf(userId);
+  await createNotification({
+    recipientId: memberUserId,
+    type: "role_changed",
+    title: "Your role changed",
+    body: `${actorName} made you ${role === "editor" ? "an editor" : "a viewer"} in “${collection.name}”.`,
+    actorId: userId,
+    collectionId: id,
+    entityName: collection.name,
+    role,
+    link: `/collections/${id}`,
+  });
   return toCollectionDTO(updated);
 }
 
@@ -344,5 +396,15 @@ export async function removeCollectionMember(
     { returnDocument: "after" }
   ).lean<Doc<CollectionRecord>>();
   if (!updated) throw notFound("Collection not found.");
+  const actorName = await displayNameOf(userId);
+  await createNotification({
+    recipientId: memberUserId,
+    type: "member_removed",
+    title: "You were removed from a collection",
+    body: `${actorName} removed you from “${collection.name}”.`,
+    actorId: userId,
+    collectionId: id,
+    entityName: collection.name,
+  });
   return toCollectionDTO(updated);
 }

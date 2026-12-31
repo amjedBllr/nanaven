@@ -1,14 +1,15 @@
 import { combineReducers } from "@reduxjs/toolkit";
 import { appReducer } from "./app-slice";
 import { toastsReducer } from "./toasts-slice";
-import { sessionReducer } from "@/features/session";
-import { profileAppearanceReducer, usersReducer } from "@/features/profile";
-import { spaceThemeReducer } from "@/features/appearance";
-import { collectionsReducer } from "@/features/collections";
-import { picturesReducer } from "@/features/pictures";
-import { canvasesReducer } from "@/features/canvas";
-import { activityReducer } from "@/features/activity";
-import { feedbackReducer } from "@/features/feedback";
+import { sessionReducer } from "@/features/session/slice";
+import { profileAppearanceReducer, usersReducer } from "@/features/profile/slice";
+import { spaceThemeReducer } from "@/features/appearance/slice";
+import { collectionsReducer } from "@/features/collections/slice";
+import { picturesReducer } from "@/features/pictures/slice";
+import { canvasesReducer } from "@/features/canvas/slice";
+import { activityReducer } from "@/features/activity/slice";
+import { feedbackReducer } from "@/features/feedback/slice";
+import { notificationsReducer } from "@/features/notifications/slice";
 
 export const rootReducer = combineReducers({
   app: appReducer,
@@ -22,6 +23,7 @@ export const rootReducer = combineReducers({
   canvases: canvasesReducer,
   activity: activityReducer,
   feedback: feedbackReducer,
+  notifications: notificationsReducer,
 });
 
 export type RootState = ReturnType<typeof rootReducer>;

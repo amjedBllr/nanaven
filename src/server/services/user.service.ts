@@ -12,6 +12,7 @@ import { ProfileModel, type ProfileRecord } from "@/server/models/profile.model"
 import { SpaceModel } from "@/server/models/space.model";
 import { UserModel, type UserRecord } from "@/server/models/user.model";
 import { toUserDTO } from "./mappers";
+import { deleteNotificationsForUser } from "./notification.service";
 
 /** List users for collaborator search. Search matches the username. */
 export async function listUsers(search?: string): Promise<UserDTO[]> {
@@ -97,5 +98,6 @@ export async function deleteAccount(actorId: string, targetId: string): Promise<
 
   await ProfileModel.deleteOne({ userId: targetId });
   await SpaceModel.deleteOne({ userId: targetId });
+  await deleteNotificationsForUser(targetId);
   await UserModel.deleteOne({ _id: targetId });
 }

@@ -2,65 +2,58 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Bell, BellRing, Check, Clock, Image as ImageIcon, Mail, Sparkles, UserPlus, X } from "lucide-react";
-import { selectCollections, useCollectionActions } from "@/features/collections";
-import { selectCurrentUser } from "@/features/profile";
+import { Bell, BellRing, CheckCheck, Clock, Image as ImageIcon, Mail, Sparkles } from "lucide-react";
 import { selectHydrated } from "@/store/app-slice";
 import { useAppSelector } from "@/store";
-import { formatDate, timeAgo } from "@/shared/lib/utils";
-import { Avatar } from "@/features/profile/components/avatar";
 import { PageHeader } from "@/shared/ui";
 import { cn } from "@/shared/lib/utils";
-import { useToast } from "@/store/toasts-slice";
+import { isInvitationNotification } from "../model";
+import { selectNotifications, selectUnreadNotificationsCount } from "../selectors";
+import { useNotificationActions } from "../operations";
+import { NotificationItem } from "./notification-item";
 
 type Tab = "all" | "invites" | "activity";
 
 export default function NotificationsPage() {
   const hydrated = useAppSelector(selectHydrated);
-  const collections = useAppSelector(selectCollections);
-  const collectionsById = useAppSelector((s) => s.collections.byId);
-  const usersById = useAppSelector((s) => s.users.byId);
-  const currentUser = useAppSelector(selectCurrentUser);
-  const activity = useAppSelector((s) => s.activity);
-  const { respondInvitation } = useCollectionActions();
-  const { toast } = useToast();
+  const notifications = useAppSelector(selectNotifications);
+  const unread = useAppSelector(selectUnreadNotificationsCount);
+  const { markAllRead } = useNotificationActions();
   const [tab, setTab] = useState<Tab>("all");
 
-  const invites = collections.flatMap((c) =>
-    c.invitations
-      .filter((i) => i.userId === currentUser.id && i.status === "pending")
-      .map((i) => ({ collection: c, invitation: i }))
-  );
-  const activityItems = [...activity].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+  const invites = notifications.filter((n) => isInvitationNotification(n.type));
+  const updates = notifications.filter((n) => !isInvitationNotification(n.type));
 
-  const accept = async (collectionId: string, invitationId: string) => {
-    const col = collectionsById[collectionId];
-    const ok = await respondInvitation(collectionId, invitationId, "accepted");
-    if (ok) toast(`You joined ${col?.name ?? "the collection"}.`);
-  };
-  const decline = async (collectionId: string, invitationId: string) => {
-    const ok = await respondInvitation(collectionId, invitationId, "declined");
-    if (ok) toast("Invitation declined.");
-  };
+  const shown =
+    tab === "invites" ? invites : tab === "activity" ? updates : notifications;
 
-  const showInvites = tab !== "activity";
-  const showActivity = tab !== "invites";
-  const nothing = invites.length === 0 && activityItems.length === 0;
+  const tabs: Array<{ id: Tab; label: string; count: number }> = [
+    { id: "all", label: "All", count: notifications.length },
+    { id: "invites", label: "Invitations", count: invites.length },
+    { id: "activity", label: "Updates", count: updates.length },
+  ];
 
   return (
     <div>
-      <PageHeader
-        eyebrow="A quiet little inbox"
-        title="Notifications"
-        subtitle="Invitations, new pictures and small updates from your shared spaces will arrive here."
-      />
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <PageHeader
+          eyebrow="A quiet little inbox"
+          title="Notifications"
+          subtitle="Invitations, new pictures and small updates from your shared spaces arrive here."
+        />
+        <button
+          type="button"
+          onClick={() => markAllRead()}
+          disabled={unread === 0}
+          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 self-start rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink shadow-soft transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <CheckCheck className="h-4 w-4" />
+          Mark all as read{unread > 0 ? ` (${unread})` : ""}
+        </button>
+      </div>
 
-      <div className="mb-5 flex gap-2">
-        {([
-          { id: "all", label: "All", count: invites.length + activityItems.length },
-          { id: "invites", label: "Invitations", count: invites.length },
-          { id: "activity", label: "Activity", count: activityItems.length },
-        ] as Array<{ id: Tab; label: string; count: number }>).map((t) => (
+      <div className="mb-5 flex flex-wrap gap-2">
+        {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
@@ -79,55 +72,36 @@ export default function NotificationsPage() {
 
       {!hydrated ? (
         <div className="h-72 rounded-3xl border border-line bg-surface" />
-      ) : nothing ? (
+      ) : shown.length === 0 ? (
         <EmptyNotifications tab={tab} />
       ) : (
-        <div className="space-y-6">
-          {showInvites && invites.length > 0 ? (
-            <section>
-              <h2 className="mb-2 font-serif text-lg font-semibold text-ink">Invitations</h2>
-              <ul className="space-y-2.5">
-                {invites.map(({ collection, invitation }) => (
-                  <li key={invitation.id} className="flex flex-col gap-3 rounded-3xl border border-line bg-surface p-4 shadow-soft sm:flex-row sm:items-center">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/15 text-primary"><UserPlus className="h-5 w-5" /></span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm text-ink"><span className="font-semibold">{usersById[invitation.invitedBy]?.name ?? "Someone"}</span> invited you to <span className="font-semibold">{collection.name}</span>.</p>
-                      <p className="text-xs text-ink-soft">{formatDate(invitation.invitedAt)}</p>
-                    </div>
-                    <div className="flex gap-2">
-                      <button type="button" onClick={() => void decline(collection.id, invitation.id)} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-sm font-semibold text-ink hover:bg-hover"><X className="h-4 w-4" /> Decline</button>
-                      <button type="button" onClick={() => void accept(collection.id, invitation.id)} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-3 text-sm font-semibold text-primary-ink shadow-soft hover:brightness-105"><Check className="h-4 w-4" /> Accept</button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-
-          {showActivity && activityItems.length > 0 ? (
-            <section>
-              <h2 className="mb-2 font-serif text-lg font-semibold text-ink">Recent activity</h2>
-              <ul className="space-y-2">
-                {activityItems.map((a) => {
-                  const actor = usersById[a.userId];
-                  const coll = a.collectionId ? collectionsById[a.collectionId] : null;
-                  return (
-                    <li key={a.id} className="flex items-start gap-3 rounded-2xl border border-line bg-surface p-3.5">
-                      <Avatar user={actor} size={34} />
-                      <div className="min-w-0 flex-1 text-sm">
-                        <p className="text-ink"><span className="font-semibold">{a.userId === currentUser.id ? "You" : actor?.name ?? "Someone"}</span> <span className="text-ink-soft">{a.text}.</span></p>
-                        <p className="mt-0.5 text-xs text-ink-soft">
-                          {timeAgo(a.createdAt)}
-                          {coll ? <> · <Link href={`/collections/${coll.id}`} className="text-primary hover:underline">Open</Link></> : null}
-                          {a.canvasId ? <> · <Link href={`/canvas/${a.canvasId}`} className="text-primary hover:underline">Open canvas</Link></> : null}
-                        </p>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ) : null}
+        <div className="space-y-4">
+          {tab === "all" && invites.length > 0 && updates.length > 0 ? (
+            <>
+              <section>
+                <h2 className="mb-2 font-serif text-lg font-semibold text-ink">Invitations</h2>
+                <ul className="space-y-2.5">
+                  {invites.map((n) => (
+                    <NotificationItem key={n.id} notification={n} />
+                  ))}
+                </ul>
+              </section>
+              <section>
+                <h2 className="mb-2 font-serif text-lg font-semibold text-ink">Updates</h2>
+                <ul className="space-y-2.5">
+                  {updates.map((n) => (
+                    <NotificationItem key={n.id} notification={n} />
+                  ))}
+                </ul>
+              </section>
+            </>
+          ) : (
+            <ul className="space-y-2.5">
+              {shown.map((n) => (
+                <NotificationItem key={n.id} notification={n} />
+              ))}
+            </ul>
+          )}
         </div>
       )}
     </div>
@@ -137,9 +111,9 @@ export default function NotificationsPage() {
 function EmptyNotifications({ tab }: { tab: Tab }) {
   const copy =
     tab === "invites"
-      ? { title: "No invitations waiting", text: "When someone invites you to a shared collection, it will appear here." }
+      ? { title: "No invitations waiting", text: "When someone invites you to a shared collection or canvas, it will appear here." }
       : tab === "activity"
-      ? { title: "No activity yet", text: "New pictures, collaborators and canvas edits will show up here as they happen." }
+      ? { title: "No updates yet", text: "New pictures, role changes and small updates from your shared spaces will show up here." }
       : { title: "Nothing here yet — and that is okay", text: "This is where invitations and gentle updates will land. For now, your little corner is quiet. Enjoy the calm." };
   return (
     <div className="relative overflow-hidden rounded-[32px] border border-line bg-surface px-6 py-14 text-center shadow-soft sm:py-20">

@@ -91,15 +91,14 @@ function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void 
     setErrors(next);
     if (Object.keys(next).length) return;
     setSubmitting(true);
-    await new Promise((r) => setTimeout(r, 650));
     try {
-      submitFeedback({ type, subject: subject.trim(), description: description.trim(), attachment });
+      await submitFeedback({ type, subject: subject.trim(), description: description.trim(), attachment });
       setSubmitting(false);
       setDone(true);
       toast("Your note was sent to the editor.");
     } catch {
       setSubmitting(false);
-      setErrors({ description: "Could not save your note. Try again." });
+      setErrors({ description: "Could not send your note. Try again." });
     }
   };
 
@@ -108,7 +107,7 @@ function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void 
       open={open}
       onClose={close}
       title={done ? "Thank you" : "Contact the editor"}
-      description={done ? undefined : "Share an idea, report a problem, or just say hello. Your note is saved on this device for now."}
+      description={done ? undefined : "Share an idea, report a problem, or just say hello. Your note goes to the editor."}
     >
       {done ? (
         <div className="flex flex-col items-center py-6 text-center">
@@ -162,7 +161,7 @@ function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void 
               aria-invalid={Boolean(errors.description)}
             />
           </Field>
-          <Field label="Attachment" optional error={errors.attachment} hint="PNG or JPG, up to 8 MB. Stored only on this device.">
+          <Field label="Attachment" optional error={errors.attachment} hint="PNG or JPG, up to 8 MB. Sent with your note.">
             {attachment ? (
               <div className="relative overflow-hidden rounded-xl border border-line">
                 {/* eslint-disable-next-line @next/next/no-img-element */}

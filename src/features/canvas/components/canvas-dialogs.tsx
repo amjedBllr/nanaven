@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Crown, ImagePlus, Search, ShieldCheck, UserMinus, UserPlus, X } from "lucide-react";
 import type { CanvasPermissions, CanvasProject } from "../model";
@@ -454,10 +455,22 @@ export function CanvasSettingsDialog({
                       const owner = m.role === "owner";
                       return (
                         <li key={m.userId} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5">
-                          <Avatar user={u} size={38} />
+                          {m.userId === currentUser.id ? (
+                            <Avatar user={u} size={38} />
+                          ) : (
+                            <Link href={`/profile/${m.userId}`} aria-label={`Open ${u?.name ?? "user"}'s profile`} className="shrink-0 rounded-full transition-transform hover:scale-105">
+                              <Avatar user={u} size={38} />
+                            </Link>
+                          )}
                           <div className="min-w-0 flex-1">
                             <p className="flex items-center gap-1.5 truncate text-sm font-semibold text-ink">
-                              {u?.name ?? "Unknown"}
+                              {u && m.userId !== currentUser.id ? (
+                                <Link href={`/profile/${m.userId}`} className="truncate hover:text-primary hover:underline">
+                                  {u.name}
+                                </Link>
+                              ) : (
+                                u?.name ?? "Unknown"
+                              )}
                               {u?.id === currentUser.id ? <span className="text-xs font-normal text-ink-soft">(you)</span> : null}
                             </p>
                             <p className="truncate text-xs text-ink-soft">@{u?.username} · joined {formatDate(m.joinedAt)}</p>
@@ -510,9 +523,11 @@ export function CanvasSettingsDialog({
                       <div className="mt-2 space-y-1.5">
                         {matches.length ? matches.map((u) => (
                           <div key={u.id} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5">
-                            <Avatar user={u} size={32} />
+                            <Link href={`/profile/${u.id}`} aria-label={`Open ${u.name}'s profile`} className="shrink-0 rounded-full transition-transform hover:scale-105">
+                              <Avatar user={u} size={32} />
+                            </Link>
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-semibold text-ink">{u.name}</p>
+                              <Link href={`/profile/${u.id}`} className="block truncate text-sm font-semibold text-ink hover:text-primary hover:underline">{u.name}</Link>
                               <p className="truncate text-xs text-ink-soft">@{u.username}</p>
                             </div>
                             <Button size="sm" onClick={() => void invite(u.username)}><UserPlus className="h-3.5 w-3.5" /> Invite</Button>

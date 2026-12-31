@@ -3,6 +3,7 @@ import { handle, ok, readForm, readJson } from "@/server/lib/http";
 import { requireUserId } from "@/server/lib/session";
 import {
   getProfileView,
+  getPublicProfileCollections,
   resetProfileAppearance,
   updateProfile,
   updateProfileAppearance,
@@ -27,6 +28,14 @@ export function getProfileController(_request: Request, id: string) {
   return handle(async () => {
     await requireUserId();
     return ok(await getProfileView(id));
+  });
+}
+
+/** GET /api/profiles/[id]/collections — public collections for profile previews. */
+export function getProfileCollectionsController(_request: Request, id: string) {
+  return handle(async () => {
+    await requireUserId();
+    return ok(await getPublicProfileCollections(id));
   });
 }
 

@@ -1,22 +1,34 @@
 import { useMemo } from "react";
+import { apiPost } from "@/shared/lib/api";
 import { useAppDispatch, type AppThunk } from "@/store";
-import { uid } from "@/shared/lib/utils";
-import type { FeedbackRequest } from "./model";
 import { feedbackActions } from "./slice";
+import type { FeedbackRequest } from "./model";
 
+export interface SubmitFeedbackInput {
+  type: FeedbackRequest["type"];
+  subject: string;
+  description: string;
+  attachment: string | null;
+}
+
+/**
+ * Send one feedback note to the server. It is stored in the feedback
+ * collection in the database. Throws when the request fails.
+ */
 export const submitFeedbackThunk =
-  (input: Omit<FeedbackRequest, "id" | "createdAt">): AppThunk<FeedbackRequest> =>
-  (dispatch) => {
-    const item: FeedbackRequest = { ...input, id: uid("fb"), createdAt: new Date().toISOString() };
-    dispatch(feedbackActions.addFeedback(item));
-    return item;
+  (input: SubmitFeedbackInput): AppThunk<Promise<FeedbackRequest>> =>
+  async (dispatch) => {
+    const page = typeof window !== "undefined" ? window.location.pathname : "";
+    const saved = await apiPost<FeedbackRequest>("/feedback", { ...input, page });
+    dispatch(feedbackActions.addFeedback(saved));
+    return saved;
   };
 
 export function useFeedbackActions() {
   const dispatch = useAppDispatch();
   return useMemo(
     () => ({
-      submitFeedback: (input: Omit<FeedbackRequest, "id" | "createdAt">) => dispatch(submitFeedbackThunk(input)),
+      submitFeedback: (input: SubmitFeedbackInput) => dispatch(submitFeedbackThunk(input)),
     }),
     [dispatch]
   );

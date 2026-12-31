@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
@@ -248,8 +249,10 @@ export function PictureCard({
             <p className="text-sm leading-relaxed text-ink-soft">{picture.description}</p>
           ) : null}
           <div className="mt-0.5 flex items-center gap-2 text-xs text-ink-soft">
-            <Avatar user={uploader} size={20} />
-            <span className="truncate font-medium text-ink-soft">{uploader?.name ?? "Unknown"}</span>
+            <Link href={`/profile/${picture.uploaderId}`} aria-label={`Open ${uploader?.name ?? "uploader"}'s profile`} className="shrink-0 rounded-full transition-transform hover:scale-105">
+              <Avatar user={uploader} size={20} />
+            </Link>
+            <Link href={`/profile/${picture.uploaderId}`} className="truncate font-medium text-ink-soft hover:text-primary hover:underline">{uploader?.name ?? "Unknown"}</Link>
             <span aria-hidden>·</span>
             <time dateTime={picture.createdAt}>{timeAgo(picture.createdAt)}</time>
           </div>
@@ -345,8 +348,10 @@ export function PictureLightbox({
     <div className="fixed inset-0 z-[80] flex flex-col bg-black/80 backdrop-blur-sm nv-anim-fade" role="dialog" aria-modal="true" aria-label="Picture viewer">
       <div className="flex items-center justify-between gap-3 px-4 py-3 text-white sm:px-6">
         <div className="flex min-w-0 items-center gap-2 text-sm">
-          <Avatar user={uploader} size={28} />
-          <span className="truncate font-medium">{uploader?.name}</span>
+          <Link href={`/profile/${picture.uploaderId}`} aria-label={`Open ${uploader?.name ?? "uploader"}'s profile`} className="shrink-0 rounded-full transition-transform hover:scale-105">
+            <Avatar user={uploader} size={28} />
+          </Link>
+          <Link href={`/profile/${picture.uploaderId}`} className="truncate font-medium hover:underline">{uploader?.name}</Link>
           <span className="opacity-60">·</span>
           <span className="shrink-0 opacity-75">{formatDate(picture.createdAt)}</span>
         </div>

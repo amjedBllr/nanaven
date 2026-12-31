@@ -8,6 +8,11 @@ import { ProfileModel, type ProfileRecord } from "@/server/models/profile.model"
 import { UserModel, type UserRecord } from "@/server/models/user.model";
 import type { Doc } from "@/server/lib/serialize";
 import { cloneDefaults, toProfileView, type ProfileViewDTO } from "./mappers";
+import { CollectionModel, type CollectionRecord } from "@/server/models/collection.model";
+import { ImageModel, type ImageRecord } from "@/server/models/image.model";
+import { toCollectionDTO, toPictureDTO } from "./mappers";
+import type { Collection } from "@/features/collections/model";
+import type { Picture } from "@/features/pictures/model";
 
 async function loadUserAndProfile(userId: string): Promise<{ user: Doc<UserRecord>; profile: ProfileRecord }> {
   const user = await UserModel.findById(userId).lean<Doc<UserRecord>>();
@@ -40,6 +45,27 @@ export async function getProfileView(userId: string): Promise<ProfileViewDTO> {
   await connectDb();
   const { user, profile } = await loadUserAndProfile(userId);
   return toProfileView(user, profile);
+}
+
+/**
+ * Public collections (and their pictures) of one user, for profile previews.
+ * Only collections marked public are visible to other people.
+ */
+export async function getPublicProfileCollections(
+  userId: string
+): Promise<{ collections: Collection[]; pictures: Picture[] }> {
+  await connectDb();
+  const docs = await CollectionModel.find({ ownerId: userId, privacy: "public", archived: false })
+    .sort({ updatedAt: -1 })
+    .limit(12)
+    .lean<Doc<CollectionRecord>[]>();
+  const collections = docs.map(toCollectionDTO);
+  if (!collections.length) return { collections, pictures: [] };
+  const images = await ImageModel.find({ collectionId: { $in: collections.map((c) => c.id) } })
+    .sort({ createdAt: -1 })
+    .limit(60)
+    .lean<Doc<ImageRecord>[]>();
+  return { collections, pictures: images.map(toPictureDTO) };
 }
 
 /** Update public profile fields. Undefined fields stay unchanged. */

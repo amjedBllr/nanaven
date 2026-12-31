@@ -8,6 +8,7 @@ import { activityActions } from "@/features/activity";
 import { usersActions, profileAppearanceActions } from "@/features/profile";
 import { spaceThemeActions } from "@/features/appearance";
 import { feedbackActions } from "@/features/feedback";
+import { notificationsActions } from "@/features/notifications";
 
 /** Clear saved local data and put every feature back to its demo starting state. */
 export const resetDemoDataThunk = (): AppThunk => async (dispatch) => {
@@ -28,6 +29,7 @@ export const resetDemoDataThunk = (): AppThunk => async (dispatch) => {
   dispatch(profileAppearanceActions.resetProfileAppearance());
   dispatch(spaceThemeActions.resetSpaceTheme());
   dispatch(feedbackActions.resetFeedback());
+  dispatch(notificationsActions.resetNotifications());
 };
 
 export function useResetDemoData() {
