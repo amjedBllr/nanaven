@@ -1,6 +1,18 @@
+import { headers } from "next/headers";
 import { created, handle, ok, readJson } from "@/server/lib/http";
+import { requestMetaFromHeaders } from "@/server/lib/request-info";
 import { clearSessionCookie, getSessionUserId, setSessionCookie } from "@/server/lib/session";
+import { recordLogin } from "@/server/services/access.service";
 import { getUserDTO, loginUser, registerUser } from "@/server/services/auth.service";
+
+async function logSignIn(userId: string, sessionId: string): Promise<void> {
+  try {
+    const requestHeaders = await headers();
+    await recordLogin(userId, sessionId, requestMetaFromHeaders(requestHeaders));
+  } catch {
+    // Login must succeed even when access logging fails.
+  }
+}
 
 /** POST /api/auth/register */
 export function registerController(request: Request) {
@@ -11,7 +23,8 @@ export function registerController(request: Request) {
       password: body.password,
       displayName: body.displayName,
     });
-    await setSessionCookie(user.id);
+    const { sessionId } = await setSessionCookie(user.id);
+    await logSignIn(user.id, sessionId);
     return created({ user });
   });
 }
@@ -21,7 +34,8 @@ export function loginController(request: Request) {
   return handle(async () => {
     const body = await readJson(request);
     const user = await loginUser({ username: body.username, password: body.password });
-    await setSessionCookie(user.id);
+    const { sessionId } = await setSessionCookie(user.id);
+    await logSignIn(user.id, sessionId);
     return ok({ user });
   });
 }

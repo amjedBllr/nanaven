@@ -29,6 +29,7 @@ const collectionSchema = new Schema<CollectionRecord>(
     name: { type: String, required: true, trim: true },
     description: { type: String, default: "" },
     cover: { type: String, default: null },
+    coverPublicId: { type: String, default: null },
     coverColor: { type: String, default: "#c9a27e" },
     ownerId: { type: String, required: true, index: true },
     members: { type: [memberSchema], default: [] },

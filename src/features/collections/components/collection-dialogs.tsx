@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { ImagePlus, UserPlus, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ImagePlus, Search, UserPlus, X } from "lucide-react";
 import type { CollectionAppearance, CollectionPermissions } from "../model";
-import { selectCurrentUser, selectUsers } from "@/features/profile";
+import { selectCurrentUser } from "@/features/profile";
+import { useExactUserSearch } from "@/features/profile/user-search";
 import { useAppSelector } from "@/store";
 import { cn, isValidImage } from "@/shared/lib/utils";
-import { uploadImageFile } from "@/shared/lib/uploads";
+import { uploadImageAsset } from "@/shared/lib/uploads";
 import { Avatar } from "@/features/profile/components/avatar";
 import { Button, ColorField, Dialog, Field, Input, Segmented, Select, Slider, Textarea } from "@/shared/ui";
 import { useCollectionActions } from "../operations";
@@ -23,13 +24,13 @@ export function CreateCollectionDialog({
   onClose: () => void;
   onCreated: (id: string) => void;
 }) {
-  const users = useAppSelector(selectUsers);
   const currentUser = useAppSelector(selectCurrentUser);
   const { createCollection } = useCollectionActions();
   const { toast } = useToast();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [cover, setCover] = useState<string | null>(null);
+  const [coverPublicId, setCoverPublicId] = useState<string | null>(null);
   const [coverColor, setCoverColor] = useState(coverPresets[0]);
   const [accent, setAccent] = useState("#b0764f");
   const [background, setBackground] = useState("#f7efe4");
@@ -37,6 +38,8 @@ export function CreateCollectionDialog({
   const [frame, setFrame] = useState<CollectionAppearance["frame"]>("soft");
   const [privacy, setPrivacy] = useState<"private" | "shared">("private");
   const [collaborators, setCollaborators] = useState<string[]>([]);
+  const [query, setQuery] = useState("");
+  const { results: foundUsers, loading: searching } = useExactUserSearch(query);
   const [errors, setErrors] = useState<{ name?: string; cover?: string }>({});
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -46,6 +49,7 @@ export function CreateCollectionDialog({
       setName("");
       setDescription("");
       setCover(null);
+      setCoverPublicId(null);
       setCoverColor(coverPresets[0]);
       setAccent("#b0764f");
       setBackground("#f7efe4");
@@ -53,6 +57,7 @@ export function CreateCollectionDialog({
       setFrame("soft");
       setPrivacy("private");
       setCollaborators([]);
+      setQuery("");
       setErrors({});
       setBusy(false);
     }
@@ -66,7 +71,9 @@ export function CreateCollectionDialog({
     }
     setErrors((e) => ({ ...e, cover: undefined }));
     try {
-      setCover(await uploadImageFile(file, { maxSize: 1200, quality: 0.82 }));
+      const asset = await uploadImageAsset(file, { maxSize: 1200, quality: 0.82 });
+      setCover(asset.url);
+      setCoverPublicId(asset.publicId);
     } catch {
       setErrors((e) => ({ ...e, cover: "Could not upload that image." }));
     }
@@ -84,6 +91,7 @@ export function CreateCollectionDialog({
       name: name.trim(),
       description: description.trim(),
       cover,
+      coverPublicId,
       coverColor,
       privacy,
       inviteUsernames: collaborators,
@@ -96,7 +104,10 @@ export function CreateCollectionDialog({
     onCreated(col.id);
   };
 
-  const others = users.filter((u) => u.id !== currentUser.id);
+  const matches = useMemo(
+    () => foundUsers.filter((u) => u.id !== currentUser.id && !collaborators.includes(u.username)),
+    [foundUsers, collaborators, currentUser.id]
+  );
 
   return (
     <Dialog
@@ -135,7 +146,7 @@ export function CreateCollectionDialog({
                   <ImagePlus className="h-3.5 w-3.5" /> {cover ? "Change image" : "Upload image"}
                 </Button>
                 {cover ? (
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setCover(null)}>Remove</Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => { setCover(null); setCoverPublicId(null); }}>Remove</Button>
                 ) : null}
               </div>
               <div className="flex gap-1.5">
@@ -187,27 +198,53 @@ export function CreateCollectionDialog({
               <option value="shared">Shared link</option>
             </Select>
           </Field>
-          <Field label="Invite collaborators" optional hint="They can add pictures right away.">
-            <div className="flex flex-wrap gap-2">
-              {others.map((u) => {
-                const active = collaborators.includes(u.username);
-                return (
-                  <button
-                    key={u.id}
-                    type="button"
-                    onClick={() => setCollaborators((prev) => (active ? prev.filter((x) => x !== u.username) : [...prev, u.username]))}
-                    aria-pressed={active}
-                    className={cn(
-                      "flex items-center gap-1.5 rounded-full border py-1 pl-1 pr-2.5 text-xs font-medium transition-colors",
-                      active ? "border-primary bg-primary/10 text-ink" : "border-line bg-surface text-ink-soft hover:bg-hover"
-                    )}
-                  >
-                    <Avatar user={u} size={22} />
-                    {u.name.split(" ")[0]}
-                    {active ? <X className="h-3 w-3" /> : <UserPlus className="h-3 w-3 opacity-60" />}
-                  </button>
-                );
-              })}
+          <Field label="Invite collaborators" optional hint="Search the exact username. They can add pictures right away.">
+            <div className="space-y-2">
+              {collaborators.length ? (
+                <div className="flex flex-wrap gap-2">
+                  {collaborators.map((username) => (
+                    <button
+                      key={username}
+                      type="button"
+                      onClick={() => setCollaborators((prev) => prev.filter((x) => x !== username))}
+                      className="flex items-center gap-1.5 rounded-full border border-primary bg-primary/10 py-1 pl-2.5 pr-2 text-xs font-medium text-ink"
+                    >
+                      @{username}
+                      <X className="h-3 w-3" />
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" aria-hidden />
+                <Input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Full username…"
+                  aria-label="Search users by exact username"
+                  className="pl-10"
+                />
+              </div>
+              {query.trim() ? (
+                searching ? (
+                  <p className="text-xs text-ink-soft">Searching…</p>
+                ) : matches.length ? (
+                  matches.map((u) => (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => { setCollaborators((prev) => [...prev, u.username]); setQuery(""); }}
+                      className="flex w-full items-center gap-2 rounded-xl border border-line bg-surface px-2.5 py-2 text-left text-sm text-ink transition-colors hover:bg-hover"
+                    >
+                      <Avatar user={u} size={24} />
+                      <span className="min-w-0 flex-1 truncate">{u.name} <span className="text-xs text-ink-soft">@{u.username}</span></span>
+                      <UserPlus className="h-3.5 w-3.5 text-primary" />
+                    </button>
+                  ))
+                ) : (
+                  <p className="text-xs text-ink-soft">No user found with that exact username.</p>
+                )
+              ) : null}
             </div>
           </Field>
         </div>

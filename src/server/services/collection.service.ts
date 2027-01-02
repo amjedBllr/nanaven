@@ -10,7 +10,7 @@ import {
   type CollectionPermissions,
 } from "@/features/collections/model";
 import { canEditCollectionFor } from "@/features/collections/permissions";
-import { destroyImage } from "@/server/lib/cloudinary";
+import { destroyAssetIfUnused, isOwnedUpload } from "./asset.service";
 import { connectDb } from "@/server/lib/db";
 import { badRequest, conflict, forbidden, notFound } from "@/server/lib/errors";
 import type { Doc } from "@/server/lib/serialize";
@@ -75,6 +75,14 @@ function readInviteUsername(value: unknown): string {
   return readUsername(text);
 }
 
+/** Read an optional uploaded-cover public id. Only the acting user's uploads are accepted. */
+function readCoverPublicId(value: unknown, userId: string): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value === "string" && value && isOwnedUpload(value, userId)) return value;
+  throw badRequest("That cover image is not valid.");
+}
+
 /* ---------------------------------- read ---------------------------------- */
 
 /** Collections the user owns or collaborates on. */
@@ -96,6 +104,7 @@ export async function createCollection(userId: string, body: Record<string, unkn
   const coverColor = optionalColor(body.coverColor, "Cover color") ?? "#c9a27e";
   const cover =
     body.cover === null ? null : optionalText(body.cover, "Cover image", { max: 2000 }) ?? null;
+  const coverPublicId = readCoverPublicId(body.coverPublicId, userId) ?? null;
   const appearanceInput = optionalObject(body.appearance, "Appearance") ?? {};
   const permissionsInput = optionalObject(body.permissions, "Permissions") ?? {};
 
@@ -104,6 +113,7 @@ export async function createCollection(userId: string, body: Record<string, unkn
     name,
     description,
     cover,
+    coverPublicId,
     coverColor,
     ownerId: userId,
     members: [{ userId, role: "owner", joinedAt: now }],
@@ -135,16 +145,26 @@ export async function updateCollection(
 
   if ("name" in body) patch.name = requireText(body.name, "Collection name", { min: 1, max: 80 });
   if ("description" in body) patch.description = optionalText(body.description, "Description", { max: 500 }) ?? "";
+  let nextCoverPublicId = readCoverPublicId(body.coverPublicId, userId);
   if ("cover" in body) {
     patch.cover = body.cover === null ? null : optionalText(body.cover, "Cover image", { max: 2000 }) ?? null;
+    if (patch.cover === null && nextCoverPublicId === undefined) nextCoverPublicId = null;
   }
+  if (nextCoverPublicId !== undefined) patch.coverPublicId = nextCoverPublicId;
   if ("coverColor" in body) patch.coverColor = optionalColor(body.coverColor, "Cover color") ?? collection.coverColor;
   if ("privacy" in body) patch.privacy = optionalEnum(body.privacy, "Privacy", PRIVACY) ?? collection.privacy;
+
+  const previousCoverPublicId = (collection as Collection & { coverPublicId?: string | null }).coverPublicId ?? null;
+  const resolvedCoverPublicId = patch.coverPublicId !== undefined ? patch.coverPublicId : previousCoverPublicId;
 
   const updated = await CollectionModel.findByIdAndUpdate(id, { $set: patch }, { returnDocument: "after" }).lean<
     Doc<CollectionRecord>
   >();
   if (!updated) throw notFound("Collection not found.");
+
+  if (previousCoverPublicId && previousCoverPublicId !== resolvedCoverPublicId) {
+    await destroyAssetIfUnused(previousCoverPublicId);
+  }
   return toCollectionDTO(updated);
 }
 
@@ -157,13 +177,36 @@ export async function updateCollectionAppearance(
   const collection = await requireEditable(id, userId);
   const patch = optionalObject(body.appearance ?? body, "Appearance");
   if (!patch) throw badRequest("Appearance is required.");
-  const appearance = { ...collection.appearance, ...patch } as CollectionAppearance;
+  const appearance = { ...collection.appearance, ...patch } as CollectionAppearance & {
+    backgroundImagePublicId?: string | null;
+  };
+  const previousBackgroundId = (collection.appearance as CollectionAppearance & {
+    backgroundImagePublicId?: string | null;
+  }).backgroundImagePublicId ?? null;
+
+  if ("backgroundImagePublicId" in patch) {
+    const value = patch.backgroundImagePublicId;
+    if (value === null) appearance.backgroundImagePublicId = null;
+    else if (typeof value === "string" && value && isOwnedUpload(value, userId)) {
+      appearance.backgroundImagePublicId = value;
+    } else if (value !== undefined) {
+      throw badRequest("That background image is not valid.");
+    }
+  } else if ("backgroundImage" in patch && (patch.backgroundImage === null || patch.backgroundImage === "")) {
+    appearance.backgroundImagePublicId = null;
+  }
+
   const updated = await CollectionModel.findByIdAndUpdate(
     id,
     { $set: { appearance, updatedAt: new Date().toISOString() } },
     { returnDocument: "after" }
   ).lean<Doc<CollectionRecord>>();
   if (!updated) throw notFound("Collection not found.");
+
+  const nextBackgroundId = appearance.backgroundImagePublicId ?? null;
+  if (previousBackgroundId && previousBackgroundId !== nextBackgroundId) {
+    await destroyAssetIfUnused(previousBackgroundId);
+  }
   return toCollectionDTO(updated);
 }
 
@@ -217,17 +260,26 @@ export async function touchCollection(userId: string, id: string): Promise<{ las
 /* --------------------------------- delete --------------------------------- */
 
 /**
- * Delete a collection and its images. Primary Cloudinary images are deleted.
+ * Delete a collection, its images, its cover and its background image.
+ * Primary Cloudinary assets are deleted after the database cleanup.
  * Backup copies stay untouched.
  */
 export async function deleteCollection(userId: string, id: string): Promise<void> {
   await connectDb();
-  await requireOwner(id, userId);
+  const collection = await requireOwner(id, userId);
   const images = await ImageModel.find({ collectionId: id }).lean<Doc<ImageRecord>[]>();
-  await Promise.all(images.map((image) => destroyImage(image.publicId)));
+  const appearance = collection.appearance as CollectionAppearance & { backgroundImagePublicId?: string | null };
+  const assets = new Set<string>();
+  for (const image of images) assets.add(image.publicId);
+  const coverPublicId = (collection as Collection & { coverPublicId?: string | null }).coverPublicId ?? null;
+  if (coverPublicId) assets.add(coverPublicId);
+  if (appearance.backgroundImagePublicId) assets.add(appearance.backgroundImagePublicId);
+
   await ImageModel.deleteMany({ collectionId: id });
   await CollectionModel.deleteOne({ _id: id });
   await deleteNotificationsFor("collectionId", id);
+
+  for (const publicId of assets) await destroyAssetIfUnused(publicId);
 }
 
 /* ------------------------ invitations and members ------------------------ */

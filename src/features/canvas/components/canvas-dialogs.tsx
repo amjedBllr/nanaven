@@ -6,9 +6,10 @@ import { Check, Crown, ImagePlus, Search, ShieldCheck, UserMinus, UserPlus, X } 
 import type { CanvasPermissions, CanvasProject } from "../model";
 import { canInviteCanvasFor } from "../selectors";
 import { selectCurrentUser, selectUsers } from "@/features/profile";
+import { useExactUserSearch } from "@/features/profile/user-search";
 import { useAppSelector } from "@/store";
 import { cn, formatDate, isValidImage } from "@/shared/lib/utils";
-import { uploadImageFile } from "@/shared/lib/uploads";
+import { uploadImageAsset } from "@/shared/lib/uploads";
 import { Avatar } from "@/features/profile/components/avatar";
 import { Button, ColorField, ConfirmDialog, Dialog, Field, Input, Segmented, Select } from "@/shared/ui";
 import { useCanvasActions } from "../operations";
@@ -31,6 +32,7 @@ export function CreateCanvasDialog({ open, onClose, onCreated }: { open: boolean
   const [customH, setCustomH] = useState(1080);
   const [background, setBackground] = useState("#f6efe4");
   const [bgImage, setBgImage] = useState<string | null>(null);
+  const [bgPublicId, setBgPublicId] = useState<string | null>(null);
   const [errors, setErrors] = useState<{ name?: string; size?: string; bg?: string }>({});
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -43,6 +45,7 @@ export function CreateCanvasDialog({ open, onClose, onCreated }: { open: boolean
       setCustomH(1080);
       setBackground("#f6efe4");
       setBgImage(null);
+      setBgPublicId(null);
       setErrors({});
       setBusy(false);
     }
@@ -58,7 +61,9 @@ export function CreateCanvasDialog({ open, onClose, onCreated }: { open: boolean
     }
     setErrors((e) => ({ ...e, bg: undefined }));
     try {
-      setBgImage(await uploadImageFile(file, { maxSize: 1600, quality: 0.8 }));
+      const asset = await uploadImageAsset(file, { maxSize: 1600, quality: 0.8 });
+      setBgImage(asset.url);
+      setBgPublicId(asset.publicId);
     } catch {
       setErrors((e) => ({ ...e, bg: "Could not upload that image." }));
     }
@@ -76,7 +81,7 @@ export function CreateCanvasDialog({ open, onClose, onCreated }: { open: boolean
     setErrors(next);
     if (Object.keys(next).length) return;
     setBusy(true);
-    const project = await createCanvas({ name: name.trim(), width: dims.w, height: dims.h, background, backgroundImage: bgImage });
+    const project = await createCanvas({ name: name.trim(), width: dims.w, height: dims.h, background, backgroundImage: bgImage, backgroundImagePublicId: bgPublicId });
     setBusy(false);
     if (!project) return;
     toast(`Canvas “${project.name}” is ready.`);
@@ -148,7 +153,7 @@ export function CreateCanvasDialog({ open, onClose, onCreated }: { open: boolean
               <Button type="button" size="sm" variant="secondary" onClick={() => fileRef.current?.click()}>
                 <ImagePlus className="h-3.5 w-3.5" /> {bgImage ? "Change" : "Upload"}
               </Button>
-              {bgImage ? <Button type="button" size="sm" variant="ghost" onClick={() => setBgImage(null)}>Remove</Button> : null}
+              {bgImage ? <Button type="button" size="sm" variant="ghost" onClick={() => { setBgImage(null); setBgPublicId(null); }}>Remove</Button> : null}
             </div>
             <input ref={fileRef} type="file" accept="image/*" className="sr-only" onChange={(e) => { void pickBg(e.target.files?.[0]); e.target.value = ""; }} />
           </Field>
@@ -221,12 +226,14 @@ export function CanvasBackgroundDialog({
   const { toast } = useToast();
   const [color, setColor] = useState("#f6efe4");
   const [image, setImage] = useState<string | null>(null);
+  const [imagePublicId, setImagePublicId] = useState<string | null>(null);
   const [err, setErr] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (project) {
       setColor(project.background);
       setImage(project.backgroundImage);
+      setImagePublicId(project.backgroundImagePublicId ?? null);
       setErr("");
     }
   }, [project, open]);
@@ -242,7 +249,7 @@ export function CanvasBackgroundDialog({
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button
             onClick={() => {
-              void updateCanvas(project.id, { background: color, backgroundImage: image });
+              void updateCanvas(project.id, { background: color, backgroundImage: image, backgroundImagePublicId: imagePublicId });
               toast("Canvas background updated.");
               onClose();
             }}
@@ -267,7 +274,7 @@ export function CanvasBackgroundDialog({
               <Button type="button" size="sm" variant="secondary" onClick={() => fileRef.current?.click()}>
                 <ImagePlus className="h-3.5 w-3.5" /> {image ? "Change" : "Upload"}
               </Button>
-              {image ? <Button type="button" size="sm" variant="ghost" onClick={() => setImage(null)}>Remove</Button> : null}
+              {image ? <Button type="button" size="sm" variant="ghost" onClick={() => { setImage(null); setImagePublicId(null); }}>Remove</Button> : null}
             </div>
           </div>
           {err ? <p className="mt-1.5 text-xs text-danger">{err}</p> : null}
@@ -282,7 +289,9 @@ export function CanvasBackgroundDialog({
               if (!f) return;
               if (!isValidImage(f)) { setErr("Choose an image under 8 MB."); return; }
               try {
-                setImage(await uploadImageFile(f, { maxSize: 1500, quality: 0.75 }));
+                const asset = await uploadImageAsset(f, { maxSize: 1500, quality: 0.75 });
+                setImage(asset.url);
+                setImagePublicId(asset.publicId);
                 setErr("");
               } catch {
                 setErr("Could not upload that image.");
@@ -331,6 +340,7 @@ export function CanvasSettingsDialog({
   const [privacy, setPrivacy] = useState(project.privacy);
   const [nameError, setNameError] = useState("");
   const [query, setQuery] = useState("");
+  const { results: foundUsers, loading: searching } = useExactUserSearch(query);
   const [inviteMsg, setInviteMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
 
@@ -350,15 +360,11 @@ export function CanvasSettingsDialog({
   }, [open]);
 
   const matches = useMemo(() => {
-    const q = query.trim().toLowerCase().replace(/^@/, "");
-    if (!q) return [];
-    return users.filter(
-      (u) =>
-        u.id !== project.ownerId &&
-        !project.members.some((m) => m.userId === u.id) &&
-        (u.username.toLowerCase().includes(q) || u.name.toLowerCase().includes(q))
+    if (!query.trim()) return [];
+    return foundUsers.filter(
+      (u) => u.id !== project.ownerId && !project.members.some((m) => m.userId === u.id)
     );
-  }, [query, users, project]);
+  }, [foundUsers, query, project]);
 
   const saveGeneral = () => {
     if (!name.trim() || name.trim().length < 2) {
@@ -521,7 +527,9 @@ export function CanvasSettingsDialog({
                     </div>
                     {query.trim() ? (
                       <div className="mt-2 space-y-1.5">
-                        {matches.length ? matches.map((u) => (
+                        {searching ? (
+                          <div className="rounded-2xl border border-dashed border-line p-4 text-center text-sm text-ink-soft">Searching…</div>
+                        ) : matches.length ? matches.map((u) => (
                           <div key={u.id} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5">
                             <Link href={`/profile/${u.id}`} aria-label={`Open ${u.name}'s profile`} className="shrink-0 rounded-full transition-transform hover:scale-105">
                               <Avatar user={u} size={32} />
@@ -534,8 +542,8 @@ export function CanvasSettingsDialog({
                           </div>
                         )) : (
                           <div className="rounded-2xl border border-dashed border-line p-4 text-center text-sm text-ink-soft">
-                            No user found with that username.
-                            <button type="button" onClick={() => void invite(query)} className="ml-1 font-semibold text-primary hover:underline">Send anyway</button>
+                            No user found with that exact username.
+                            <button type="button" onClick={() => void invite(query)} className="ml-1 font-semibold text-primary hover:underline">Try invite anyway</button>
                           </div>
                         )}
                       </div>

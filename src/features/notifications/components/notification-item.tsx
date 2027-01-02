@@ -9,7 +9,6 @@ import {
   CheckCheck,
   Frame,
   Image as ImageIcon,
-  Mail,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -57,7 +56,7 @@ export function NotificationItem({ notification }: { notification: AppNotificati
   }
 }
 
-/** Shared frame for every notification type: icon, text, actor link and read/delete controls. */
+/** Shared frame for every notification type: icon, text, actor link and delete control. */
 function NotificationShell({
   notification,
   icon,
@@ -82,9 +81,13 @@ function NotificationShell({
     <li
       className={cn(
         "nv-anim-up rounded-3xl border p-4 shadow-soft transition-colors",
-        unread ? "border-primary/40 bg-surface" : "border-line bg-surface/70"
+        unread ? "cursor-pointer border-primary/40 bg-surface" : "border-line bg-surface/70"
       )}
       aria-label={label}
+      onClick={() => {
+        // Clicking a notification marks it as read. Read stays permanent.
+        if (unread) void markRead(notification.id);
+      }}
     >
       <div className="flex items-start gap-3">
         <span className={cn("grid h-11 w-11 shrink-0 place-items-center rounded-2xl", toneClass[tone])}>
@@ -99,15 +102,6 @@ function NotificationShell({
               ) : null}
               {notification.title}
             </p>
-            <button
-              type="button"
-              onClick={() => markRead(notification.id, !notification.isRead)}
-              title={unread ? "Mark as read" : "Mark as unread"}
-              aria-label={unread ? "Mark as read" : "Mark as unread"}
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-ink-soft transition-colors hover:bg-hover hover:text-primary"
-            >
-              {unread ? <Check className="h-4 w-4" /> : <Mail className="h-4 w-4" />}
-            </button>
             <button
               type="button"
               onClick={() => remove(notification.id)}

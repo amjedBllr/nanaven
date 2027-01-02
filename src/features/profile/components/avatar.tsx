@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useId, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import type { AvatarShape, ProfileDecorationState, User } from "../model";
 import { cn } from "@/shared/lib/utils";
+import { markImageLoaded, optimizedImageUrl } from "@/shared/lib/image-cache";
 
 const shapeClass: Record<AvatarShape, string> = {
   circle: "rounded-full",
@@ -323,7 +324,11 @@ export function Avatar({
   borderWidth?: number;
   borderStyle?: "solid" | "dashed" | "double" | "none";
 }) {
+  const avatarSrc = user?.avatar ? optimizedImageUrl(user.avatar) : null;
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [avatarSrc]);
   const name = user?.name ?? "?";
   const initials = name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   const dec = decorations ?? {};
@@ -347,12 +352,15 @@ export function Avatar({
         borderRadius: clip ? 0 : shape === "circle" ? "999px" : undefined,
       }}
     >
-      {user?.avatar && !failed ? (
+      {avatarSrc && !failed ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={user.avatar}
+          src={avatarSrc}
           alt=""
           className="h-full w-full object-cover"
+          loading="lazy"
+          decoding="async"
+          onLoad={() => markImageLoaded(avatarSrc)}
           onError={() => setFailed(true)}
           draggable={false}
         />

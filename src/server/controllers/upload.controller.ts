@@ -3,7 +3,7 @@ import { handle, ok, readForm } from "@/server/lib/http";
 import { requireUserId } from "@/server/lib/session";
 import { uploadUserImage } from "@/server/services/upload.service";
 
-/** POST /api/uploads (multipart: file). Uploads a cover or background image. */
+/** POST /api/uploads (multipart: file). Uploads a cover or background image and returns { url, publicId }. */
 export function uploadImageController(request: Request) {
   return handle(async () => {
     const userId = await requireUserId();

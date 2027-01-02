@@ -79,6 +79,7 @@ export interface CanvasProject {
   height: number;
   background: string;
   backgroundImage: string | null;
+  backgroundImagePublicId?: string | null;
   elements: CanvasElement[];
   ownerId: string;
   createdAt: string;

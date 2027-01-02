@@ -5,12 +5,24 @@ import { hexToRgb } from "@/shared/lib/utils";
 import { useAppSelector } from "@/store";
 import { selectSpaceTheme } from "../selectors";
 
-/** Applies the Space theme CSS variables. */
+const THEME_STORAGE_KEY = "nanaven:v1:space-theme";
+
+function initialSystemDark(): boolean {
+  if (typeof window === "undefined" || !window.matchMedia) return false;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+/**
+ * Applies the Space theme CSS variables. The saved theme is also written to
+ * localStorage so the small inline script in the root layout can paint the
+ * correct colors before the first frame on the next launch.
+ */
 export function ThemeEffect() {
   const spaceTheme = useAppSelector(selectSpaceTheme);
-  const [systemDark, setSystemDark] = useState(false);
+  const [systemDark, setSystemDark] = useState(initialSystemDark);
 
   useEffect(() => {
+    if (!window.matchMedia) return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     setSystemDark(mq.matches);
     const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
@@ -43,6 +55,12 @@ export function ThemeEffect() {
     Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
     root.dataset.theme = effective;
     root.style.colorScheme = effective;
+
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(spaceTheme));
+    } catch {
+      // The theme still works on screen when local storage is unavailable.
+    }
   }, [spaceTheme, systemDark]);
 
   return null;

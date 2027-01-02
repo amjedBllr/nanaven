@@ -1,12 +1,25 @@
 import { handle, ok, readJson } from "@/server/lib/http";
 import { clearSessionCookie, requireUserId } from "@/server/lib/session";
 import { deleteAccount, getUserById, listUsers, updateCredentials } from "@/server/services/user.service";
+import { listReferencedUsers } from "@/server/services/workspace.service";
 
-/** GET /api/users?search= */
+/**
+ * GET /api/users
+ * - ?search=<username> returns the one user with that exact username (case-insensitive).
+ * - ?ids=<id,id,...> returns the public details of those referenced users.
+ * Without a parameter nothing is returned: there is no public user directory.
+ */
 export function listUsersController(request: Request) {
   return handle(async () => {
     await requireUserId();
-    const search = new URL(request.url).searchParams.get("search") ?? undefined;
+    const params = new URL(request.url).searchParams;
+    const ids = params.get("ids");
+    if (ids !== null) {
+      const list = ids.split(",").map((id) => id.trim()).filter(Boolean);
+      return ok(await listReferencedUsers(list));
+    }
+    const search = params.get("search");
+    if (search === null) return ok([]);
     return ok(await listUsers(search));
   });
 }

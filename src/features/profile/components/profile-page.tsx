@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ImagePlus, Palette, Pencil, Settings, Sparkles } from "lucide-react";
+import { ImagePlus, LogOut, Palette, Pencil, Settings, Sparkles } from "lucide-react";
 import type { User } from "../model";
 import { selectCollections } from "@/features/collections";
 import { selectCurrentUser, selectProfileAppearance, selectProfileStats, selectUsers } from "../selectors";
@@ -11,7 +11,8 @@ import { selectPictures } from "@/features/pictures";
 import { useAppSelector } from "@/store";
 import { compressImage, isValidImage } from "@/shared/lib/utils";
 import { compressImageToBlob } from "@/shared/lib/image-upload";
-import { uploadImageFile } from "@/shared/lib/uploads";
+import { uploadImageAsset } from "@/shared/lib/uploads";
+import { useLogout } from "@/features/session";
 import { Avatar } from "./avatar";
 import { ProfileView } from "./profile-view";
 import { Button, Dialog, Field, Input, Skeleton, Textarea } from "@/shared/ui";
@@ -26,6 +27,7 @@ export default function ProfilePage() {
   const collections = useAppSelector(selectCollections);
   const pictures = useAppSelector(selectPictures);
   const { stats } = useAppSelector(selectProfileStats);
+  const logoutUser = useLogout();
   const [editOpen, setEditOpen] = useState(false);
 
   if (!hydrated) {
@@ -55,6 +57,9 @@ export default function ProfilePage() {
           <Link href="/settings" aria-label="Open settings" className="grid h-10 w-10 place-items-center rounded-full border border-line bg-surface text-ink-soft transition-colors hover:bg-hover hover:text-ink">
             <Settings className="h-4 w-4" />
           </Link>
+          <Button variant="secondary" onClick={logoutUser}>
+            <LogOut className="h-4 w-4" /> Sign out
+          </Button>
         </div>
       </div>
 
@@ -92,6 +97,8 @@ function EditProfileDialog({ open, onClose }: { open: boolean; onClose: () => vo
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarRemoved, setAvatarRemoved] = useState(false);
   const [cover, setCover] = useState<string | null>(null);
+  const [coverPublicId, setCoverPublicId] = useState<string | null>(null);
+  const [coverTouched, setCoverTouched] = useState(false);
   const [errors, setErrors] = useState<{ name?: string; username?: string; avatar?: string; cover?: string }>({});
   const [busy, setBusy] = useState(false);
   const avatarRef = useRef<HTMLInputElement>(null);
@@ -108,6 +115,8 @@ function EditProfileDialog({ open, onClose }: { open: boolean; onClose: () => vo
       setAvatarFile(null);
       setAvatarRemoved(false);
       setCover(currentUser.cover);
+      setCoverPublicId(null);
+      setCoverTouched(false);
       setErrors({});
       setBusy(false);
     }
@@ -127,7 +136,10 @@ function EditProfileDialog({ open, onClose }: { open: boolean; onClose: () => vo
         setAvatarFile(file);
         setAvatarRemoved(false);
       } else {
-        setCover(await uploadImageFile(file, { maxSize: 1400, quality: 0.82 }));
+        const asset = await uploadImageAsset(file, { maxSize: 1400, quality: 0.82 });
+        setCover(asset.url);
+        setCoverPublicId(asset.publicId);
+        setCoverTouched(true);
       }
     } catch {
       setErrors((e) => ({ ...e, [kind]: kind === "avatar" ? "Could not read that image." : "Could not upload that image." }));
@@ -150,7 +162,7 @@ function EditProfileDialog({ open, onClose }: { open: boolean; onClose: () => vo
       bio: bio.trim(),
       pronouns: pronouns.trim(),
       location: location.trim(),
-      cover,
+      ...(coverTouched ? { cover, coverPublicId } : {}),
       ...(avatarRemoved ? { avatar: null } : {}),
     });
     if (ok && avatarFile) {
@@ -244,7 +256,7 @@ function EditProfileDialog({ open, onClose }: { open: boolean; onClose: () => vo
                 <Button type="button" size="sm" variant="secondary" onClick={() => coverRef.current?.click()}>
                   <ImagePlus className="h-3.5 w-3.5" /> {cover ? "Change" : "Upload"}
                 </Button>
-                {cover ? <Button type="button" size="sm" variant="ghost" onClick={() => setCover(null)}>Remove</Button> : null}
+                {cover ? <Button type="button" size="sm" variant="ghost" onClick={() => { setCover(null); setCoverPublicId(null); setCoverTouched(true); }}>Remove</Button> : null}
               </div>
               <input ref={coverRef} type="file" accept="image/*" className="sr-only" onChange={(e) => { void pick(e.target.files?.[0], "cover"); e.target.value = ""; }} />
             </div>

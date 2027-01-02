@@ -1,28 +1,35 @@
 import type { User as UserDTO } from "@/features/profile/model";
 import { connectDb } from "@/server/lib/db";
-import { destroyImage } from "@/server/lib/cloudinary";
+import { cloudFolders } from "@/server/lib/cloudinary";
 import { conflict, forbidden, notFound } from "@/server/lib/errors";
 import { hashPassword } from "@/server/lib/password";
 import type { Doc } from "@/server/lib/serialize";
-import { escapeRegex, readPassword, readUsername } from "@/server/lib/validate";
+import { readPassword, readUsername } from "@/server/lib/validate";
 import { CanvasModel } from "@/server/models/canvas.model";
 import { CollectionModel } from "@/server/models/collection.model";
 import { ImageModel, type ImageRecord } from "@/server/models/image.model";
 import { ProfileModel, type ProfileRecord } from "@/server/models/profile.model";
 import { SpaceModel } from "@/server/models/space.model";
 import { UserModel, type UserRecord } from "@/server/models/user.model";
+import { deleteAccessEventsForUser } from "./access.service";
+import { destroyAssetIfUnused } from "./asset.service";
 import { toUserDTO } from "./mappers";
 import { deleteNotificationsForUser } from "./notification.service";
 
-/** List users for collaborator search. Search matches the username. */
+/**
+ * Exact collaborator search. The input is normalized (trim, optional leading @,
+ * lowercase) and must match the full username. Partial or wildcard matches are
+ * not returned, so the search stays private and predictable.
+ */
 export async function listUsers(search?: string): Promise<UserDTO[]> {
   await connectDb();
-  const query = search && search.trim() ? { username: new RegExp(escapeRegex(search.trim().replace(/^@/, "")), "i") } : {};
-  const users = await UserModel.find(query).sort({ username: 1 }).limit(50).lean<Doc<UserRecord>[]>();
-  if (!users.length) return [];
-  const profiles = await ProfileModel.find({ userId: { $in: users.map((u) => String(u._id)) } }).lean<ProfileRecord[]>();
-  const byUserId = new Map(profiles.map((p) => [p.userId, p]));
-  return users.map((u) => toUserDTO(u, byUserId.get(String(u._id)) ?? null));
+  if (!search) return [];
+  const query = search.trim().replace(/^@/, "").toLowerCase();
+  if (!/^[a-z0-9_.]{3,24}$/.test(query)) return [];
+  const user = await UserModel.findOne({ username: query }).lean<Doc<UserRecord>>();
+  if (!user) return [];
+  const profile = await ProfileModel.findOne({ userId: String(user._id) }).lean<ProfileRecord>();
+  return [toUserDTO(user, profile)];
 }
 
 export async function getUserById(id: string): Promise<UserDTO> {
@@ -64,8 +71,12 @@ export async function updateCredentials(
 }
 
 /**
- * Delete the account and the data it owns. Primary Cloudinary images are
- * deleted; the backup copies are never touched.
+ * Permanently delete the account and all data it owns.
+ * - Collections and canvases owned by the user are removed with their pictures.
+ * - Pictures the user uploaded into other people's collections are removed.
+ * - Primary Cloudinary assets are deleted; backup copies are never touched.
+ * - Membership and invitation references in shared spaces are removed.
+ * - Profile, space theme, notifications, access records and credentials are removed.
  */
 export async function deleteAccount(actorId: string, targetId: string): Promise<void> {
   await connectDb();
@@ -73,31 +84,79 @@ export async function deleteAccount(actorId: string, targetId: string): Promise<
   const user = await UserModel.findById(targetId).lean<Doc<UserRecord>>();
   if (!user) throw notFound("User not found.");
 
-  const ownedCollections = await CollectionModel.find({ ownerId: targetId }).lean<{ _id: unknown }[]>();
+  /** Primary asset ids to remove from Cloudinary after the database cleanup. */
+  const assetIds = new Set<string>();
+  const addAsset = (publicId: string | null | undefined) => {
+    if (publicId) assetIds.add(publicId);
+  };
+
+  // 1. Owned collections and their pictures.
+  const ownedCollections = await CollectionModel.find({ ownerId: targetId }).lean<Doc<Record<string, unknown>>[]>();
   const collectionIds = ownedCollections.map((c) => String(c._id));
+  for (const collection of ownedCollections) {
+    addAsset(typeof collection.coverPublicId === "string" ? collection.coverPublicId : null);
+    const appearance = collection.appearance as { backgroundImagePublicId?: string | null } | undefined;
+    addAsset(appearance?.backgroundImagePublicId ?? null);
+  }
   if (collectionIds.length) {
     const images = await ImageModel.find({ collectionId: { $in: collectionIds } }).lean<Doc<ImageRecord>[]>();
-    await Promise.all(images.map((image) => destroyImage(image.publicId)));
+    for (const image of images) addAsset(image.publicId);
     await ImageModel.deleteMany({ collectionId: { $in: collectionIds } });
     await CollectionModel.deleteMany({ ownerId: targetId });
   }
 
-  // Remove the user from collections and canvases owned by other people.
+  // 2. Pictures this user uploaded to collections owned by other people.
+  const contributed = await ImageModel.find({ uploaderId: targetId }).lean<Doc<ImageRecord>[]>();
+  if (contributed.length) {
+    const contributedIds = contributed.map((image) => String(image._id));
+    for (const image of contributed) addAsset(image.publicId);
+    await ImageModel.deleteMany({ _id: { $in: contributedIds } });
+    await CollectionModel.updateMany(
+      { pictureIds: { $in: contributedIds } },
+      { $pull: { pictureIds: { $in: contributedIds } } }
+    );
+  }
+
+  // 3. Shared spaces owned by other people: remove references to this user.
   await CollectionModel.updateMany(
     { "members.userId": targetId },
     { $pull: { members: { userId: targetId }, invitations: { userId: targetId } } }
+  );
+  await CollectionModel.updateMany(
+    { "invitations.invitedBy": targetId },
+    { $pull: { invitations: { invitedBy: targetId } } }
   );
   await CanvasModel.updateMany(
     { "members.userId": targetId },
     { $pull: { members: { userId: targetId }, invitations: { userId: targetId } } }
   );
+  await CanvasModel.updateMany(
+    { "invitations.invitedBy": targetId },
+    { $pull: { invitations: { invitedBy: targetId } } }
+  );
+
+  // 4. Owned canvases.
+  const ownedCanvases = await CanvasModel.find({ ownerId: targetId }).lean<Doc<Record<string, unknown>>[]>();
+  for (const canvas of ownedCanvases) {
+    addAsset(typeof canvas.backgroundImagePublicId === "string" ? canvas.backgroundImagePublicId : null);
+  }
   await CanvasModel.deleteMany({ ownerId: targetId });
 
+  // 5. Profile, space, notifications, access history and credentials.
   const profile = await ProfileModel.findOne({ userId: targetId }).lean<ProfileRecord>();
-  if (profile?.avatarPublicId) await destroyImage(profile.avatarPublicId);
-
+  if (profile) {
+    addAsset(profile.avatarPublicId);
+    addAsset(profile.coverPublicId);
+  }
   await ProfileModel.deleteOne({ userId: targetId });
   await SpaceModel.deleteOne({ userId: targetId });
   await deleteNotificationsForUser(targetId);
+  await deleteAccessEventsForUser(targetId);
   await UserModel.deleteOne({ _id: targetId });
+
+  // 6. Remove primary Cloudinary assets. Backup copies are skipped by the helper.
+  for (const publicId of assetIds) {
+    if (publicId.startsWith(`${cloudFolders.backupImages}/`)) continue;
+    await destroyAssetIfUnused(publicId);
+  }
 }

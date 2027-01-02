@@ -37,7 +37,21 @@ import { CanvasBackgroundDialog, CanvasSettingsDialog } from "./canvas-dialogs";
 import { Button, ConfirmDialog, EmptyState, Tooltip } from "@/shared/ui";
 import { PropertiesPanel, type EditorToolState, type Tool } from "./properties-panel";
 import { useCanvasActions } from "../operations";
+import { canvasesActions } from "../slice";
+import { apiGet } from "@/shared/lib/api";
 import { useToast } from "@/store/toasts-slice";
+
+/** One saved change from another editor (or from the polling fallback). */
+interface CanvasRemoteUpdate {
+  updatedAt: string;
+  actorId?: string;
+  elements?: CanvasElement[];
+  name?: string;
+  width?: number;
+  height?: number;
+  background?: string;
+  backgroundImage?: string | null;
+}
 
 /* ------------------------------ font helper ------------------------------ */
 const fontCache = new Map<string, string>();
@@ -339,6 +353,7 @@ export default function CanvasEditor({ projectId }: { projectId: string }) {
   const stageRef = useRef<Konva.Stage>(null);
   const trRef = useRef<Konva.Transformer>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
 
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -350,6 +365,8 @@ export default function CanvasEditor({ projectId }: { projectId: string }) {
   const selected = useMemo(() => elements.find((e) => e.id === selectedId) ?? null, [elements, selectedId]);
   const [title, setTitle] = useState(project?.name ?? "");
   const [saveState, setSaveState] = useState<"saved" | "saving" | "unsaved">("saved");
+  const saveStateRef = useRef(saveState);
+  saveStateRef.current = saveState;
   const [bgDialogOpen, setBgDialogOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
@@ -376,6 +393,8 @@ export default function CanvasEditor({ projectId }: { projectId: string }) {
   const saveTimer = useRef<number | null>(null);
   const updateCanvasRef = useRef(updateCanvas);
   updateCanvasRef.current = updateCanvas;
+  /** Newest remote update that arrived while local edits were not saved yet. */
+  const pendingRemoteRef = useRef<CanvasRemoteUpdate | null>(null);
 
   // load the saved canvas once hydration is done (or when the project id changes)
   useEffect(() => {
@@ -392,6 +411,7 @@ export default function CanvasEditor({ projectId }: { projectId: string }) {
     futureRef.current = [];
     setCanUndo(false);
     setCanRedo(false);
+    pendingRemoteRef.current = null;
     initedRef.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, projectId]);
@@ -442,6 +462,46 @@ export default function CanvasEditor({ projectId }: { projectId: string }) {
     setSaveState("unsaved");
   }, []);
 
+  /* -------------------------------- real time -------------------------------- */
+  /** Apply an edit from another collaborator. Never overwrites unsaved local work. */
+  const applyRemoteUpdate = useCallback(
+    (update: CanvasRemoteUpdate) => {
+      if (!update.updatedAt) return;
+      const current = selectCanvasById(store.getState(), projectId);
+      if (!current) return;
+      if (+new Date(update.updatedAt) <= +new Date(current.updatedAt)) return;
+      if (dirtyRef.current || saveStateRef.current === "saving") {
+        pendingRemoteRef.current = update;
+        return;
+      }
+      const nextElements = Array.isArray(update.elements) ? update.elements : current.elements;
+      elementsRef.current = nextElements;
+      setElements(nextElements);
+      setSelectedId((cur) => (cur && nextElements.some((el) => el.id === cur) ? cur : null));
+      if (typeof update.name === "string" && document.activeElement !== titleInputRef.current) {
+        setTitle(update.name);
+      }
+      pastRef.current = [];
+      futureRef.current = [];
+      setCanUndo(false);
+      setCanRedo(false);
+      store.dispatch(
+        canvasesActions.replaceCanvas({
+          ...current,
+          name: typeof update.name === "string" ? update.name : current.name,
+          width: typeof update.width === "number" ? update.width : current.width,
+          height: typeof update.height === "number" ? update.height : current.height,
+          background: typeof update.background === "string" ? update.background : current.background,
+          backgroundImage:
+            update.backgroundImage !== undefined ? update.backgroundImage : current.backgroundImage,
+          elements: nextElements,
+          updatedAt: update.updatedAt,
+        })
+      );
+    },
+    [projectId, store]
+  );
+
   /* ------------------------------ persistence ------------------------------ */
   const flushSave = useCallback(() => {
     if (!dirtyRef.current) return;
@@ -455,14 +515,92 @@ export default function CanvasEditor({ projectId }: { projectId: string }) {
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
       dirtyRef.current = false;
+      saveStateRef.current = "saving";
       setSaveState("saving");
-      updateCanvasRef.current(projectId, { elements: elementsRef.current });
-      window.setTimeout(() => setSaveState("saved"), 320);
+      void updateCanvasRef.current(projectId, { elements: elementsRef.current }).then((ok) => {
+        saveStateRef.current = "saved";
+        setSaveState("saved");
+        if (!ok) return;
+        // Apply a newer remote edit that arrived while this save was in flight.
+        const pending = pendingRemoteRef.current;
+        pendingRemoteRef.current = null;
+        if (pending) applyRemoteUpdate(pending);
+      });
     }, 700);
     return () => {
       if (saveTimer.current) window.clearTimeout(saveTimer.current);
     };
-  }, [elements, projectId]);
+  }, [elements, projectId, applyRemoteUpdate]);
+
+  // Real-time sync: Server-Sent Events for instant edits, light polling as a fallback.
+  useEffect(() => {
+    if (!hydrated || !project) return;
+    let disposed = false;
+    let pollTimer: number | null = null;
+    let es: EventSource | null = null;
+
+    const handle = (update: CanvasRemoteUpdate) => {
+      if (disposed) return;
+      if (update.actorId && update.actorId === currentUser.id) return;
+      applyRemoteUpdate(update);
+    };
+
+    const stopPolling = () => {
+      if (pollTimer !== null) {
+        window.clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    };
+
+    const startPolling = () => {
+      if (pollTimer !== null) return;
+      pollTimer = window.setInterval(() => {
+        void (async () => {
+          try {
+            const fresh = await apiGet<CanvasProject>(`/canvases/${projectId}`);
+            if (disposed) return;
+            handle({
+              updatedAt: fresh.updatedAt,
+              actorId: "",
+              elements: fresh.elements,
+              name: fresh.name,
+              width: fresh.width,
+              height: fresh.height,
+              background: fresh.background,
+              backgroundImage: fresh.backgroundImage,
+            });
+          } catch {
+            // Keep the editor usable when the network is away.
+          }
+        })();
+      }, 5000);
+    };
+
+    try {
+      es = new EventSource(`/api/canvases/${projectId}/stream`);
+      es.onopen = () => stopPolling();
+      es.addEventListener("canvas", (event) => {
+        try {
+          handle(JSON.parse((event as MessageEvent).data) as CanvasRemoteUpdate);
+        } catch {
+          // Ignore a malformed event and wait for the next one.
+        }
+      });
+      es.onerror = () => {
+        // EventSource reconnects on its own; polling covers blocked streams.
+        startPolling();
+      };
+    } catch {
+      startPolling();
+    }
+
+    return () => {
+      disposed = true;
+      es?.close();
+      stopPolling();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, project?.id, projectId, currentUser.id, applyRemoteUpdate]);
 
   // flush on unmount
   useEffect(() => {
@@ -1158,6 +1296,7 @@ export default function CanvasEditor({ projectId }: { projectId: string }) {
 
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <input
+            ref={titleInputRef}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             onBlur={commitTitle}

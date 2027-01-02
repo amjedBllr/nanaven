@@ -11,6 +11,7 @@ import {
   type CanvasProject,
 } from "@/features/canvas/model";
 import { canEditCanvasFor, canInviteCanvasFor } from "@/features/canvas/selectors";
+import { publishCanvasUpdate } from "@/server/lib/canvas-events";
 import { connectDb } from "@/server/lib/db";
 import { badRequest, conflict, forbidden, notFound } from "@/server/lib/errors";
 import type { Doc } from "@/server/lib/serialize";
@@ -25,6 +26,7 @@ import {
 } from "@/server/lib/validate";
 import { CanvasModel, type CanvasRecord } from "@/server/models/canvas.model";
 import { UserModel, type UserRecord } from "@/server/models/user.model";
+import { destroyAssetIfUnused, isOwnedUpload } from "./asset.service";
 import { cloneDefaults, toCanvasDTO } from "./mappers";
 import {
   createNotification,
@@ -94,6 +96,14 @@ export async function createCanvas(userId: string, body: Record<string, unknown>
   const width = optionalNumber(body.width, "Width", 32, 20000) ?? defaultCanvasSize.width;
   const height = optionalNumber(body.height, "Height", 32, 20000) ?? defaultCanvasSize.height;
   const background = optionalText(body.background, "Background", { max: 100 }) || defaultCanvasBackground;
+  const backgroundImage =
+    body.backgroundImage === null || body.backgroundImage === undefined
+      ? null
+      : optionalText(body.backgroundImage, "Background image", { max: 2_000_000 }) ?? null;
+  const backgroundImagePublicId =
+    typeof body.backgroundImagePublicId === "string" && isOwnedUpload(body.backgroundImagePublicId, userId)
+      ? body.backgroundImagePublicId
+      : null;
   const privacy = optionalEnum(body.privacy, "Privacy", PRIVACY) ?? "private";
   const permissionsInput = optionalObject(body.permissions, "Permissions") ?? {};
   const now = new Date().toISOString();
@@ -103,7 +113,8 @@ export async function createCanvas(userId: string, body: Record<string, unknown>
     width,
     height,
     background,
-    backgroundImage: null,
+    backgroundImage,
+    backgroundImagePublicId,
     elements: [],
     ownerId: userId,
     createdAt: now,
@@ -134,11 +145,28 @@ export async function updateCanvas(
   if ("width" in body) patch.width = optionalNumber(body.width, "Width", 32, 20000) ?? canvas.width;
   if ("height" in body) patch.height = optionalNumber(body.height, "Height", 32, 20000) ?? canvas.height;
   if ("background" in body) patch.background = optionalText(body.background, "Background", { max: 100 }) || canvas.background;
+  const previousBackgroundId = (canvas as CanvasProject & { backgroundImagePublicId?: string | null }).backgroundImagePublicId ?? null;
+  let nextBackgroundPublicId: string | null | undefined;
+  if ("backgroundImagePublicId" in body) {
+    const value = body.backgroundImagePublicId;
+    if (value === null) nextBackgroundPublicId = null;
+    else if (typeof value === "string" && value) {
+      if (!isOwnedUpload(value, userId)) throw badRequest("That background image is not valid.");
+      nextBackgroundPublicId = value;
+    } else if (value !== undefined) {
+      throw badRequest("That background image is not valid.");
+    }
+  }
   if ("backgroundImage" in body) {
     patch.backgroundImage =
       body.backgroundImage === null
         ? null
         : optionalText(body.backgroundImage, "Background image", { max: 2_000_000 }) ?? null;
+    if (!patch.backgroundImage && nextBackgroundPublicId === undefined) nextBackgroundPublicId = null;
+  }
+  if (nextBackgroundPublicId !== undefined) {
+    (patch as Partial<CanvasRecord> & { backgroundImagePublicId?: string | null }).backgroundImagePublicId =
+      nextBackgroundPublicId;
   }
   if ("elements" in body) {
     if (!Array.isArray(body.elements)) throw badRequest("Elements must be a list.");
@@ -157,7 +185,28 @@ export async function updateCanvas(
     Doc<CanvasRecord>
   >();
   if (!updated) throw notFound("Canvas not found.");
-  return toCanvasDTO(updated);
+
+  const dto = toCanvasDTO(updated);
+  const resolvedBackgroundId =
+    nextBackgroundPublicId !== undefined ? nextBackgroundPublicId : dto.backgroundImagePublicId ?? null;
+  if (previousBackgroundId && previousBackgroundId !== resolvedBackgroundId) {
+    await destroyAssetIfUnused(previousBackgroundId);
+  }
+
+  // Tell every open editor about the saved change right away.
+  publishCanvasUpdate({
+    type: "canvas",
+    canvasId: id,
+    actorId: userId,
+    updatedAt: dto.updatedAt,
+    name: dto.name,
+    width: dto.width,
+    height: dto.height,
+    background: dto.background,
+    backgroundImage: dto.backgroundImage,
+    elements: dto.elements,
+  });
+  return dto;
 }
 
 export async function updateCanvasPermissions(
@@ -206,9 +255,11 @@ export async function duplicateCanvas(userId: string, id: string): Promise<Canva
 
 export async function deleteCanvas(userId: string, id: string): Promise<void> {
   await connectDb();
-  await requireCanvasOwner(id, userId);
+  const canvas = await requireCanvasOwner(id, userId);
+  const backgroundId = (canvas as CanvasProject & { backgroundImagePublicId?: string | null }).backgroundImagePublicId ?? null;
   await CanvasModel.deleteOne({ _id: id });
   await deleteNotificationsFor("canvasId", id);
+  if (backgroundId) await destroyAssetIfUnused(backgroundId);
 }
 
 /* ------------------------ invitations and members ------------------------ */

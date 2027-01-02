@@ -45,7 +45,7 @@ export default function NotificationsPage() {
           type="button"
           onClick={() => markAllRead()}
           disabled={unread === 0}
-          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 self-start rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink shadow-soft transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
+          className="mb-5 inline-flex h-10 shrink-0 items-center justify-center gap-2 self-start rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink shadow-soft transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50 sm:mb-0"
         >
           <CheckCheck className="h-4 w-4" />
           Mark all as read{unread > 0 ? ` (${unread})` : ""}

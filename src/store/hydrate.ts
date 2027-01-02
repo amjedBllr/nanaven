@@ -13,44 +13,36 @@ import type { AppStore } from "./index";
 
 type ProfileView = User & { appearance: ProfileAppearance };
 
+/** One response with everything the signed-in app needs. */
+interface WorkspacePayload {
+  profile: ProfileView;
+  space: SpaceTheme;
+  collections: Collection[];
+  canvases: CanvasProject[];
+  notifications: AppNotification[];
+  pictures: Picture[];
+  users: User[];
+}
+
 /**
  * Load the signed-in user's workspace from the API into the Redux store.
  * Returns "unauthenticated" when there is no valid session.
  */
 export async function hydrateWorkspace(store: AppStore): Promise<"ok" | "unauthenticated"> {
-  let me: { user: User | null };
+  let data: WorkspacePayload;
   try {
-    me = await apiGet<{ user: User | null }>("/auth/me");
+    data = await apiGet<WorkspacePayload>("/workspace");
   } catch (error) {
     if (apiStatus(error) === 401) return "unauthenticated";
     throw error;
   }
-  if (!me.user) return "unauthenticated";
 
-  const userId = me.user.id;
-  store.dispatch(sessionActions.setSessionUserId(userId));
-
-  const [profile, space, collections, canvases, users, notifications] = await Promise.all([
-    apiGet<ProfileView>("/profiles/me"),
-    apiGet<SpaceTheme>("/space"),
-    apiGet<Collection[]>("/collections"),
-    apiGet<CanvasProject[]>("/canvases"),
-    apiGet<User[]>("/users"),
-    apiGet<AppNotification[]>("/notifications").catch(() => [] as AppNotification[]),
-  ]);
-
-  // Load the pictures of every visible collection (including shared ones).
-  const pictureLists = await Promise.all(
-    collections.map((collection) =>
-      apiGet<Picture[]>(`/images?collectionId=${encodeURIComponent(collection.id)}`)
-    )
-  );
-  const pictures = pictureLists.flat();
-
+  const { profile, space, collections, canvases, notifications, pictures, users } = data;
   const { appearance, ...profileUser } = profile;
   const directory = new Map<string, User>();
-  for (const user of [...users, me.user, profileUser]) directory.set(user.id, user);
+  for (const user of [...users, profileUser]) directory.set(user.id, user);
 
+  store.dispatch(sessionActions.setSessionUserId(profile.id));
   store.dispatch(usersActions.setUsers(Array.from(directory.values())));
   store.dispatch(profileAppearanceActions.hydrateProfileAppearance(appearance));
   store.dispatch(spaceThemeActions.hydrateSpaceTheme(space));

@@ -10,6 +10,7 @@ export interface ProfileRecord {
   avatarPublicId: string | null;
   avatarColor: string;
   cover: string | null;
+  coverPublicId: string | null;
   pronouns: string;
   location: string;
   joinedAt: string;
@@ -27,6 +28,7 @@ const profileSchema = new Schema<ProfileRecord>(
     avatarPublicId: { type: String, default: null },
     avatarColor: { type: String, default: "#d9b18f" },
     cover: { type: String, default: null },
+    coverPublicId: { type: String, default: null },
     pronouns: { type: String, default: "" },
     location: { type: String, default: "" },
     joinedAt: { type: String, required: true },

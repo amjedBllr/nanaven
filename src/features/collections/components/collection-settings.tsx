@@ -18,9 +18,10 @@ import {
 } from "lucide-react";
 import type { Collection, CollectionAppearance, CollectionPermissions } from "../model";
 import { selectCurrentUser, selectUsers } from "@/features/profile";
+import { useExactUserSearch } from "@/features/profile/user-search";
 import { useAppSelector } from "@/store";
 import { cn, formatDate, isValidImage } from "@/shared/lib/utils";
-import { uploadImageFile } from "@/shared/lib/uploads";
+import { uploadImageAsset } from "@/shared/lib/uploads";
 import { Avatar } from "@/features/profile/components/avatar";
 import { Button, ColorField, ConfirmDialog, Dialog, Field, Input, Segmented, Select, Slider, Switch, Textarea } from "@/shared/ui";
 import { useCollectionActions } from "../operations";
@@ -68,6 +69,8 @@ export function CollectionSettingsDialog({
   const [name, setName] = useState(collection.name);
   const [description, setDescription] = useState(collection.description);
   const [cover, setCover] = useState<string | null>(collection.cover);
+  const [coverPublicId, setCoverPublicId] = useState<string | null>(null);
+  const [coverTouched, setCoverTouched] = useState(false);
   const [privacy, setPrivacy] = useState(collection.privacy);
   const [nameError, setNameError] = useState("");
   const [coverError, setCoverError] = useState("");
@@ -75,9 +78,12 @@ export function CollectionSettingsDialog({
 
   // appearance state
   const [app, setApp] = useState<CollectionAppearance>(collection.appearance);
+  const [bgPublicId, setBgPublicId] = useState<string | null>(collection.appearance.backgroundImagePublicId ?? null);
+  const [bgTouched, setBgTouched] = useState(false);
 
   // collaborators
   const [query, setQuery] = useState("");
+  const { results: foundUsers, loading: searching } = useExactUserSearch(query);
   const [inviteMsg, setInviteMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -89,8 +95,12 @@ export function CollectionSettingsDialog({
       setName(collection.name);
       setDescription(collection.description);
       setCover(collection.cover);
+      setCoverPublicId(null);
+      setCoverTouched(false);
       setPrivacy(collection.privacy);
       setApp(collection.appearance);
+      setBgPublicId(collection.appearance.backgroundImagePublicId ?? null);
+      setBgTouched(false);
       setNameError("");
       setCoverError("");
       setQuery("");
@@ -100,15 +110,11 @@ export function CollectionSettingsDialog({
   }, [open]);
 
   const matches = useMemo(() => {
-    const q = query.trim().toLowerCase().replace(/^@/, "");
-    if (!q) return [];
-    return users.filter(
-      (u) =>
-        u.id !== collection.ownerId &&
-        !collection.members.some((m) => m.userId === u.id) &&
-        (u.username.toLowerCase().includes(q) || u.name.toLowerCase().includes(q))
+    if (!query.trim()) return [];
+    return foundUsers.filter(
+      (u) => u.id !== collection.ownerId && !collection.members.some((m) => m.userId === u.id)
     );
-  }, [query, users, collection]);
+  }, [foundUsers, query, collection]);
 
   const onCoverPick = async (file: File | undefined) => {
     if (!file) return;
@@ -118,7 +124,10 @@ export function CollectionSettingsDialog({
     }
     setCoverError("");
     try {
-      setCover(await uploadImageFile(file, { maxSize: 1400, quality: 0.82 }));
+      const asset = await uploadImageAsset(file, { maxSize: 1400, quality: 0.82 });
+      setCover(asset.url);
+      setCoverPublicId(asset.publicId);
+      setCoverTouched(true);
     } catch {
       setCoverError("Could not upload that image.");
     }
@@ -129,12 +138,21 @@ export function CollectionSettingsDialog({
       setNameError("Use at least 2 characters.");
       return;
     }
-    updateCollection(collection.id, { name: name.trim(), description: description.trim(), cover, privacy });
+    updateCollection(collection.id, {
+      name: name.trim(),
+      description: description.trim(),
+      cover,
+      privacy,
+      ...(coverTouched ? { coverPublicId } : {}),
+    });
     toast("Collection details saved.");
   };
 
   const saveAppearance = () => {
-    updateCollectionAppearance(collection.id, app);
+    updateCollectionAppearance(collection.id, {
+      ...app,
+      ...(bgTouched ? { backgroundImagePublicId: bgPublicId } : {}),
+    });
     toast("Collection appearance saved.");
   };
 
@@ -217,7 +235,7 @@ export function CollectionSettingsDialog({
                       <Button type="button" size="sm" variant="secondary" onClick={() => coverRef.current?.click()}>
                         <ImagePlus className="h-3.5 w-3.5" /> {cover ? "Change cover" : "Upload cover"}
                       </Button>
-                      {cover ? <Button type="button" size="sm" variant="ghost" onClick={() => setCover(null)}>Remove</Button> : null}
+                      {cover ? <Button type="button" size="sm" variant="ghost" onClick={() => { setCover(null); setCoverPublicId(null); setCoverTouched(true); }}>Remove</Button> : null}
                     </div>
                     <input ref={coverRef} type="file" accept="image/*" className="sr-only" onChange={(e) => { void onCoverPick(e.target.files?.[0]); e.target.value = ""; }} />
                   </div>
@@ -302,8 +320,10 @@ export function CollectionSettingsDialog({
                               return;
                             }
                             try {
-                              const url = await uploadImageFile(f, { maxSize: 1500, quality: 0.7 });
-                              setApp((p) => ({ ...p, backgroundImage: url }));
+                              const asset = await uploadImageAsset(f, { maxSize: 1500, quality: 0.7 });
+                              setApp((p) => ({ ...p, backgroundImage: asset.url }));
+                              setBgPublicId(asset.publicId);
+                              setBgTouched(true);
                             } catch {
                               toast("Could not upload that image.", "error");
                             }
@@ -314,7 +334,7 @@ export function CollectionSettingsDialog({
                         <ImagePlus className="h-3.5 w-3.5" /> {app.backgroundImage ? "Change image" : "Upload image"}
                       </Button>
                       {app.backgroundImage ? (
-                        <Button type="button" size="sm" variant="ghost" onClick={() => setApp((p) => ({ ...p, backgroundImage: null }))}>Remove</Button>
+                        <Button type="button" size="sm" variant="ghost" onClick={() => { setApp((p) => ({ ...p, backgroundImage: null })); setBgPublicId(null); setBgTouched(true); }}>Remove</Button>
                       ) : null}
                     </div>
                   </div>
@@ -430,7 +450,9 @@ export function CollectionSettingsDialog({
                     </div>
                     {query.trim() ? (
                       <div className="mt-2 space-y-1.5">
-                        {matches.length ? matches.map((u) => (
+                        {searching ? (
+                          <div className="rounded-2xl border border-dashed border-line p-4 text-center text-sm text-ink-soft">Searching…</div>
+                        ) : matches.length ? matches.map((u) => (
                           <div key={u.id} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5">
                             <Link href={`/profile/${u.id}`} aria-label={`Open ${u.name}'s profile`} className="shrink-0 rounded-full transition-transform hover:scale-105">
                               <Avatar user={u} size={32} />
@@ -443,8 +465,8 @@ export function CollectionSettingsDialog({
                           </div>
                         )) : (
                           <div className="rounded-2xl border border-dashed border-line p-4 text-center text-sm text-ink-soft">
-                            No user found with that username.
-                            <button type="button" onClick={() => void invite(query)} className="ml-1 font-semibold text-primary hover:underline">Send anyway</button>
+                            No user found with that exact username.
+                            <button type="button" onClick={() => void invite(query)} className="ml-1 font-semibold text-primary hover:underline">Try invite anyway</button>
                           </div>
                         )}
                       </div>

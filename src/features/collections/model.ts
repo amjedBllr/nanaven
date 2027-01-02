@@ -1,6 +1,7 @@
 export interface CollectionAppearance {
   background: string;
   backgroundImage: string | null;
+  backgroundImagePublicId?: string | null;
   accent: string;
   text: string;
   cardRadius: number;
@@ -35,6 +36,7 @@ export interface Collection {
   name: string;
   description: string;
   cover: string | null;
+  coverPublicId?: string | null;
   coverColor: string;
   ownerId: string;
   members: CollectionMember[];

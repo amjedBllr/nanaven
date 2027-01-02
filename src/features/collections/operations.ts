@@ -15,6 +15,7 @@ export type CreateCollectionInput = {
   name: string;
   description?: string;
   cover?: string | null;
+  coverPublicId?: string | null;
   coverColor?: string;
   privacy?: Collection["privacy"];
   appearance?: Partial<CollectionAppearance>;
@@ -43,6 +44,7 @@ export const createCollectionThunk =
         name: input.name,
         description: input.description ?? "",
         cover: input.cover ?? null,
+        coverPublicId: input.coverPublicId ?? null,
         coverColor: input.coverColor ?? "#c9a27e",
         privacy: input.privacy ?? "private",
         appearance: input.appearance ?? {},
@@ -137,7 +139,7 @@ async function saveCollection(
   }
 }
 
-const EDITABLE_FIELDS = ["name", "description", "cover", "coverColor", "privacy"] as const;
+const EDITABLE_FIELDS = ["name", "description", "cover", "coverPublicId", "coverColor", "privacy"] as const;
 
 export function useCollectionActions() {
   const dispatch = useAppDispatch();

@@ -23,6 +23,7 @@ import { Avatar } from "@/features/profile/components/avatar";
 import { Button, ConfirmDialog, Dialog, Dropdown, Field, Input, MenuItem, Textarea } from "@/shared/ui";
 import { usePictureActions } from "../operations";
 import { useToast } from "@/store/toasts-slice";
+import { isImageLoaded, markImageLoaded, optimizedImageUrl } from "@/shared/lib/image-cache";
 
 export function PictureImage({
   src,
@@ -37,14 +38,16 @@ export function PictureImage({
   imgClassName?: string;
   imgStyle?: React.CSSProperties;
 }) {
+  const displaySrc = src ? optimizedImageUrl(src) : null;
   const [failed, setFailed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  // An image that was already loaded stays visible with no skeleton flash on route changes.
+  const [loaded, setLoaded] = useState(() => isImageLoaded(displaySrc));
   useEffect(() => {
     setFailed(false);
-    setLoaded(false);
-  }, [src]);
+    setLoaded(isImageLoaded(displaySrc));
+  }, [displaySrc]);
 
-  if (!src || failed) {
+  if (!displaySrc || failed) {
     return (
       <div className={cn("grid place-items-center bg-bg-soft text-ink-soft", className)}>
         <ImageIcon className="h-8 w-8 opacity-40" aria-hidden />
@@ -56,10 +59,11 @@ export function PictureImage({
       {!loaded ? <div className="nv-skeleton absolute inset-0" aria-hidden /> : null}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={src}
+        src={displaySrc}
         alt={alt}
         loading="lazy"
-        onLoad={() => setLoaded(true)}
+        decoding="async"
+        onLoad={() => { markImageLoaded(displaySrc); setLoaded(true); }}
         onError={() => setFailed(true)}
         style={imgStyle}
         className={cn("h-full w-full object-cover transition-opacity duration-500", loaded ? "opacity-100" : "opacity-0", imgClassName)}
@@ -381,8 +385,10 @@ export function PictureLightbox({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             key={picture.id}
-            src={picture.url}
+            src={optimizedImageUrl(picture.url)}
             alt={picture.caption || "Picture"}
+            decoding="async"
+            onLoad={() => markImageLoaded(optimizedImageUrl(picture.url))}
             className="nv-anim-fade max-h-[58dvh] w-full object-contain bg-black/40 sm:max-h-[78dvh] sm:max-w-[62vw]"
           />
           <div className="flex w-full flex-col justify-between gap-3 p-4 sm:w-72 sm:p-5">

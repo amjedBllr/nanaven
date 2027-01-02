@@ -2,14 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Check, ChevronRight, LogOut, Monitor, Moon, Palette, Save, Sun, UserCog } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, Monitor, Moon, Palette, Save, Sun, Trash2, UserCog } from "lucide-react";
 import type { ThemeMode } from "@/features/appearance";
 import { selectCurrentUser, useProfileActions } from "@/features/profile";
-import { useLogout } from "@/features/session";
 import { selectHydrated } from "@/store/app-slice";
 import { selectSpaceTheme, useAppearanceActions } from "@/features/appearance";
 import { useAppSelector } from "@/store";
-import { Button, Field, Input, PageHeader, Segmented } from "@/shared/ui";
+import { Button, Dialog, Field, Input, PageHeader, Segmented } from "@/shared/ui";
 import { useToast } from "@/store/toasts-slice";
 
 export default function SettingsPage() {
@@ -18,7 +17,6 @@ export default function SettingsPage() {
   const spaceTheme = useAppSelector(selectSpaceTheme);
   const { updateProfile } = useProfileActions();
   const { updateSpaceTheme } = useAppearanceActions();
-  const logoutUser = useLogout();
   const { toast } = useToast();
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
@@ -26,6 +24,8 @@ export default function SettingsPage() {
   const [location, setLocation] = useState("");
   const [errors, setErrors] = useState<{ name?: string; username?: string }>({});
   const [saving, setSaving] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState("");
 
   useEffect(() => {
     if (hydrated) {
@@ -175,18 +175,101 @@ export default function SettingsPage() {
         <section className="rounded-3xl border border-line bg-surface p-5 shadow-soft sm:p-6">
           <h2 className="font-serif text-xl font-semibold text-ink">Account access</h2>
           <p className="mt-1 text-sm text-ink-soft">
-            Your collections, canvases, pictures, profile and theme are saved to your account. Sign out to try another
-            profile on this browser.
+            Your collections, canvases, pictures, profile and theme are saved to your account. Signing out lives on your
+            profile page, with your other account actions.
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Button variant="secondary" onClick={logoutUser}>
-              <LogOut className="h-4 w-4" /> Sign out
-            </Button>
             <Link href="/profile" className="text-sm font-semibold text-primary hover:underline">Go to profile</Link>
+          </div>
+        </section>
+
+        {/* Danger zone: account deletion */}
+        <section className="rounded-3xl border border-danger/30 bg-surface p-5 shadow-soft sm:p-6 lg:col-span-2">
+          <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-ink">
+            <AlertTriangle className="h-5 w-5 text-danger" /> Delete account
+          </h2>
+          <p className="mt-1 text-sm text-ink-soft">
+            Permanently delete your Nanaven account. This removes your owned collections and canvases, your pictures,
+            your profile, your theme and your sign-in. This cannot be undone.
+          </p>
+          <div className="mt-4">
+            <Button type="button" variant="danger" onClick={() => { setDeleteConfirm(""); setDeleteOpen(true); }}>
+              <Trash2 className="h-4 w-4" /> Delete my account
+            </Button>
           </div>
         </section>
       </div>
 
+      <DeleteAccountDialog
+        open={deleteOpen}
+        username={currentUser.username}
+        confirmValue={deleteConfirm}
+        onConfirmChange={setDeleteConfirm}
+        onClose={() => setDeleteOpen(false)}
+      />
     </div>
+  );
+}
+
+function DeleteAccountDialog({
+  open,
+  username,
+  confirmValue,
+  onConfirmChange,
+  onClose,
+}: {
+  open: boolean;
+  username: string;
+  confirmValue: string;
+  onConfirmChange: (value: string) => void;
+  onClose: () => void;
+}) {
+  const { deleteAccount } = useProfileActions();
+  const [busy, setBusy] = useState(false);
+  const matches = confirmValue.trim().toLowerCase() === username.toLowerCase();
+
+  const submit = async () => {
+    if (!matches || busy) return;
+    setBusy(true);
+    const ok = await deleteAccount();
+    if (!ok) setBusy(false);
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onClose={() => { if (!busy) onClose(); }}
+      title="Delete your account permanently?"
+      description="Please read what will be removed before you continue."
+      size="sm"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button variant="danger" onClick={() => void submit()} disabled={!matches} loading={busy}>
+            {busy ? "Deleting…" : "Delete account forever"}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <ul className="list-disc space-y-1.5 pl-5 text-sm text-ink-soft">
+          <li>Your profile, profile picture, theme and sign-in credentials are deleted.</li>
+          <li>Collections and canvases that you own are deleted, with their pictures.</li>
+          <li>Pictures that you uploaded to other people&apos;s collections are removed.</li>
+          <li>You are removed from shared collections and canvases.</li>
+          <li>Backup copies of uploaded images are kept in the backup folder.</li>
+          <li>This action is permanent and cannot be undone.</li>
+        </ul>
+        <Field label={`Type "${username}" to confirm`} required htmlFor="delete-confirm">
+          <Input
+            id="delete-confirm"
+            value={confirmValue}
+            onChange={(e) => onConfirmChange(e.target.value)}
+            placeholder={username}
+            autoComplete="off"
+          />
+        </Field>
+      </div>
+    </Dialog>
   );
 }

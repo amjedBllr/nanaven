@@ -6,7 +6,10 @@ import { toastError } from "@/store/notify";
 import { usersActions, profileAppearanceActions } from "./slice";
 import type { ProfileAppearance, User } from "./model";
 
-export type ProfilePatch = Partial<Pick<User, "name" | "username" | "avatar" | "bio" | "cover" | "pronouns" | "location">>;
+export type ProfilePatch = Partial<Pick<User, "name" | "username" | "avatar" | "bio" | "cover" | "pronouns" | "location">> & {
+  /** Cloudinary public id of a new cover upload. */
+  coverPublicId?: string | null;
+};
 
 type ProfileView = User & { appearance: ProfileAppearance };
 
@@ -71,6 +74,36 @@ const uploadAvatarThunk =
     }
   };
 
+/** Remove local caches so another account on this browser starts clean. */
+function clearLocalAccountData(): void {
+  try {
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith("nanaven:")) window.localStorage.removeItem(key);
+    }
+  } catch {
+    /* ignore blocked storage */
+  }
+  try {
+    window.indexedDB?.deleteDatabase("nanaven-storage");
+  } catch {
+    /* ignore blocked storage */
+  }
+}
+
+/** Permanently delete the signed-in account, then return to the login page. */
+const deleteAccountThunk = (): AppThunk<Promise<boolean>> => async (dispatch, getState) => {
+  const userId = getState().session.userId;
+  try {
+    await apiDelete<{ deleted: boolean }>(`/users/${userId}`);
+    clearLocalAccountData();
+    window.location.assign("/login");
+    return true;
+  } catch (error) {
+    toastError(dispatch, error, "Could not delete your account.");
+    return false;
+  }
+};
+
 const resetProfileAppearanceThunk = (): AppThunk<Promise<boolean>> => async (dispatch) => {
   try {
     const view = await apiDelete<ProfileView>("/profiles/me/appearance");
@@ -90,6 +123,7 @@ export function useProfileActions() {
       updateProfileAppearance: (patch: Partial<ProfileAppearance>) =>
         dispatch(updateProfileAppearanceThunk(patch)),
       uploadAvatar: (blob: Blob) => dispatch(uploadAvatarThunk(blob)),
+      deleteAccount: () => dispatch(deleteAccountThunk()),
       resetProfileAppearance: () => dispatch(resetProfileAppearanceThunk()),
     }),
     [dispatch]

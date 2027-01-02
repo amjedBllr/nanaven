@@ -2,7 +2,6 @@ import { Types } from "mongoose";
 import type { AppNotification, NotificationInvitationStatus, NotificationType } from "@/features/notifications/model";
 import { connectDb } from "@/server/lib/db";
 import { notFound } from "@/server/lib/errors";
-import { optionalBoolean } from "@/server/lib/validate";
 import type { Doc } from "@/server/lib/serialize";
 import { NotificationModel, type NotificationRecord } from "@/server/models/notification.model";
 import { ProfileModel, type ProfileRecord } from "@/server/models/profile.model";
@@ -79,18 +78,20 @@ export async function listNotifications(userId: string): Promise<AppNotification
   return docs.map(toNotificationDTO);
 }
 
-/** Mark one notification read or unread. */
+/**
+ * Mark one notification as read. Read status is permanent: a notification
+ * cannot be switched back to unread.
+ */
 export async function setNotificationRead(
   userId: string,
   id: string,
-  body: Record<string, unknown>
+  _body?: Record<string, unknown>
 ): Promise<AppNotification> {
   await connectDb();
   if (!Types.ObjectId.isValid(id)) throw notFound("Notification not found.");
-  const isRead = optionalBoolean(body.isRead, "isRead") ?? true;
   const updated = await NotificationModel.findOneAndUpdate(
     { _id: id, recipientId: userId },
-    { $set: { isRead } },
+    { $set: { isRead: true } },
     { returnDocument: "after" }
   ).lean<Doc<NotificationRecord>>();
   if (!updated) throw notFound("Notification not found.");

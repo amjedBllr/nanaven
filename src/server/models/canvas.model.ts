@@ -31,6 +31,7 @@ const canvasSchema = new Schema<CanvasRecord>(
     height: { type: Number, required: true },
     background: { type: String, required: true },
     backgroundImage: { type: String, default: null },
+    backgroundImagePublicId: { type: String, default: null },
     elements: { type: Schema.Types.Mixed, default: [] },
     ownerId: { type: String, required: true, index: true },
     createdAt: { type: String, required: true },

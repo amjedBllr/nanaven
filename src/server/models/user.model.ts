@@ -6,6 +6,13 @@ export interface UserRecord {
   passwordHash: string;
   createdAt: string;
   updatedAt: string;
+  /** Access summary for future security review. Never exposed through public responses. */
+  lastLoginIp?: string | null;
+  lastLoginAt?: string | null;
+  lastLoginUserAgent?: string | null;
+  lastActivityIp?: string | null;
+  lastActivityAt?: string | null;
+  lastActivityUserAgent?: string | null;
 }
 
 const userSchema = new Schema<UserRecord>(
@@ -14,6 +21,12 @@ const userSchema = new Schema<UserRecord>(
     passwordHash: { type: String, required: true },
     createdAt: { type: String, required: true },
     updatedAt: { type: String, required: true },
+    lastLoginIp: { type: String, default: null },
+    lastLoginAt: { type: String, default: null },
+    lastLoginUserAgent: { type: String, default: null },
+    lastActivityIp: { type: String, default: null },
+    lastActivityAt: { type: String, default: null },
+    lastActivityUserAgent: { type: String, default: null },
   },
   { versionKey: false, collection: "users" }
 );

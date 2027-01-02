@@ -21,15 +21,18 @@ export const fetchNotificationsThunk = (): AppThunk<Promise<boolean>> => async (
   }
 };
 
+/** Mark one notification as read. Read status is permanent and saved in the database. */
 export const markNotificationReadThunk =
-  (id: string, isRead = true): AppThunk<Promise<void>> =>
-  async (dispatch) => {
-    dispatch(notificationsActions.updateNotification({ id, patch: { isRead } }));
+  (id: string): AppThunk<Promise<void>> =>
+  async (dispatch, getState) => {
+    const item = getState().notifications.byId[id];
+    if (!item || item.isRead) return;
+    dispatch(notificationsActions.updateNotification({ id, patch: { isRead: true } }));
     try {
-      const saved = await apiPatch<AppNotification>(`/notifications/${id}`, { isRead });
-      dispatch(notificationsActions.updateNotification({ id, patch: { isRead: saved.isRead } }));
+      await apiPatch<AppNotification>(`/notifications/${id}`, { isRead: true });
+      dispatch(notificationsActions.updateNotification({ id, patch: { isRead: true } }));
     } catch (error) {
-      dispatch(notificationsActions.updateNotification({ id, patch: { isRead: !isRead } }));
+      dispatch(notificationsActions.updateNotification({ id, patch: { isRead: false } }));
       toastError(dispatch, error, "Could not update the notification.");
     }
   };
@@ -122,7 +125,7 @@ export function useNotificationActions() {
   return useMemo(
     () => ({
       refresh: () => dispatch(fetchNotificationsThunk()),
-      markRead: (id: string, isRead = true) => dispatch(markNotificationReadThunk(id, isRead)),
+      markRead: (id: string) => dispatch(markNotificationReadThunk(id)),
       markAllRead: () => dispatch(markAllNotificationsReadThunk()),
       remove: (id: string) => dispatch(deleteNotificationThunk(id)),
       respondInvitation: (notification: AppNotification, status: "accepted" | "declined") =>

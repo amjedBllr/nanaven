@@ -46,6 +46,7 @@ export async function registerUser(input: {
     avatarPublicId: null,
     avatarColor: "#d9b18f",
     cover: null,
+    coverPublicId: null,
     pronouns: "",
     location: "",
     joinedAt: now,

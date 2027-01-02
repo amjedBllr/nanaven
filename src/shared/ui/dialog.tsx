@@ -84,7 +84,8 @@ export function Dialog({
   const sizes = { sm: "sm:max-w-sm", md: "sm:max-w-lg", lg: "sm:max-w-2xl", xl: "sm:max-w-4xl" };
 
   return createPortal(
-    <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-6" role="presentation">
+    // Above the picture viewer (z-[80]) so edit dialogs stay interactive on top.
+    <div className="fixed inset-0 z-[100] flex items-end justify-center sm:items-center sm:p-6" role="presentation">
       <div className="nv-anim-fade absolute inset-0 bg-black/35 backdrop-blur-[2px]" onClick={onClose} aria-hidden />
       <div
         ref={panelRef}

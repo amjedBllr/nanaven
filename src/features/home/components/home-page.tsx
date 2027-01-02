@@ -4,13 +4,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import {
-  Bell,
   ChevronRight,
   Frame,
   Image as ImageIcon,
   Images,
   Plus,
-  LogOut,
   Sparkles,
   UploadCloud,
   UserPlus,
@@ -19,8 +17,6 @@ import {
 import { selectCurrentUser, selectProfileAppearance } from "@/features/profile";
 import { selectHydrated } from "@/store/app-slice";
 import { selectRecentCollections } from "@/features/collections";
-import { selectUnreadNotificationsCount } from "@/features/notifications";
-import { useLogout } from "@/features/session";
 import { selectRecentActivity } from "@/features/activity";
 import { selectRecentCanvases } from "@/features/canvas";
 import { selectRecentPictures } from "@/features/pictures";
@@ -72,8 +68,6 @@ function HomeContent() {
   const recentPictures = useAppSelector(selectRecentPictures);
   const recentCanvases = useAppSelector(selectRecentCanvases);
   const recentActivity = useAppSelector(selectRecentActivity);
-  const unread = useAppSelector(selectUnreadNotificationsCount);
-  const logoutUser = useLogout();
   const profileAppearance = useAppSelector(selectProfileAppearance);
   const usersById = useAppSelector((s) => s.users.byId);
   const collectionsById = useAppSelector((s) => s.collections.byId);
@@ -124,23 +118,6 @@ function HomeContent() {
               <h1 className="mt-1 font-serif text-2xl font-semibold leading-tight text-ink sm:text-3xl">{greeting}, {currentUser.name.split(" ")[0]}.</h1>
               <p className="mt-1 text-sm text-ink-soft">A little space for all the things worth keeping.</p>
             </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={logoutUser}
-              className="inline-flex h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-ink-soft shadow-soft transition-colors hover:bg-hover hover:text-danger lg:hidden"
-            >
-              <LogOut className="h-4 w-4" /> Sign out
-            </button>
-            <Link
-              href="/notifications"
-              aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}
-              className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-surface text-ink-soft shadow-soft transition-colors hover:text-primary"
-            >
-              <Bell className="h-[18px] w-[18px]" />
-              {unread > 0 ? <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-surface" /> : null}
-            </Link>
           </div>
         </div>
 

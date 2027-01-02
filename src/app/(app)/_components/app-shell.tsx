@@ -10,14 +10,12 @@ import {
   Home,
   Image as ImageIcon,
   LayoutGrid,
-  LogOut,
   Plus,
   Settings,
   User as UserIcon,
   X,
 } from "lucide-react";
 import { selectCurrentUser } from "@/features/profile";
-import { useLogout } from "@/features/session";
 import { selectUnreadNotificationsCount } from "@/features/notifications";
 import { useAppSelector } from "@/store";
 import { cn } from "@/shared/lib/utils";
@@ -41,7 +39,6 @@ export function Sidebar() {
   const pathname = usePathname();
   const currentUser = useAppSelector(selectCurrentUser);
   const unread = useAppSelector(selectUnreadNotificationsCount);
-  const logoutUser = useLogout();
 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-nav lg:flex">
@@ -109,14 +106,6 @@ export function Sidebar() {
             <span className="block truncate text-xs text-ink-soft">@{currentUser.username}</span>
           </span>
         </Link>
-        <button
-          type="button"
-          onClick={logoutUser}
-          className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-semibold text-ink-soft transition-colors hover:bg-hover hover:text-danger"
-        >
-          <LogOut className="h-[18px] w-[18px]" />
-          Sign out
-        </button>
       </div>
     </aside>
   );
@@ -125,7 +114,6 @@ export function Sidebar() {
 export function MobileNav() {
   const pathname = usePathname();
   const router = useRouter();
-  const logoutUser = useLogout();
   const [sheetOpen, setSheetOpen] = useState(false);
 
   useEffect(() => {
@@ -229,17 +217,6 @@ export function MobileNav() {
                 <span>
                   <span className="block text-sm font-semibold text-ink">Upload a picture</span>
                   <span className="block text-xs text-ink-soft">Add pictures to a collection</span>
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => { setSheetOpen(false); logoutUser(); }}
-                className="flex w-full items-center gap-3 rounded-2xl border border-line bg-bg-soft/60 p-3.5 text-left transition-colors hover:bg-hover"
-              >
-                <span className="grid h-10 w-10 place-items-center rounded-xl bg-hover text-danger"><LogOut className="h-5 w-5" /></span>
-                <span>
-                  <span className="block text-sm font-semibold text-ink">Sign out</span>
-                  <span className="block text-xs text-ink-soft">Switch to another profile</span>
                 </span>
               </button>
             </div>

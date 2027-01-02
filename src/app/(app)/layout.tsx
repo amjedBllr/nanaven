@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { Sidebar, MobileNav } from "./_components/app-shell";
 import { Toaster } from "./_components/toaster";
 import { FeedbackButton } from "@/features/feedback/components/feedback-button";
+import { NotificationFab } from "./_components/notification-fab";
 import { StorageNotice } from "./_components/storage-notice";
 import { getSessionUserId } from "@/server/lib/session";
 
@@ -17,6 +18,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </main>
       </div>
       <MobileNav />
+      <NotificationFab />
       <FeedbackButton />
       <StorageNotice />
       <Toaster />

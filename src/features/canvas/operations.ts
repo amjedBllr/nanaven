@@ -67,6 +67,7 @@ export const createCanvasThunk =
         height: input.height,
         background: input.background,
         backgroundImage: input.backgroundImage ?? null,
+        backgroundImagePublicId: input.backgroundImagePublicId ?? null,
         privacy: input.privacy ?? "private",
         permissions: { ...defaultCanvasPermissions, ...(input.permissions ?? {}) },
       });
